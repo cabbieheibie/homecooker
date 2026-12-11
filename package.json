@@ -1,6 +1,6 @@
 {
   "name": "home-cooking-tracker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "家庭煮婦｜家庭伙食費管理 PWA",
   "scripts": {
     "dev": "vite",
@@ -14,7 +14,8 @@
     "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

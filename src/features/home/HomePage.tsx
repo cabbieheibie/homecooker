@@ -1,18 +1,10 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
-import { db } from '../../db/db';
 import { currentMonthTW, formatMonthLabel } from '../../domain/date';
-import { Card, ComingSoon, PageHeader } from '../../components/ui';
+import { Bullets, FlowLink, PageHeader, Slot, Stack } from '../../components/ui';
+import { routes } from '../../app/routes';
 
 export function HomePage() {
   const month = currentMonthTW();
-  // 直接從 IndexedDB 讀取實際資料（目前尚無採買功能，所以會是 0）
-  const monthPurchases = useLiveQuery(
-    () => db.purchases.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray(),
-    [month],
-  );
-  const total = monthPurchases?.reduce((s, p) => s + p.totalAmount, 0) ?? 0;
-
   return (
     <>
       <PageHeader
@@ -26,28 +18,24 @@ export function HomePage() {
           />
         }
       />
-      <Card>
-        <p className="text-sm text-muted">本月伙食費</p>
-        <p className="tabular mt-1 text-4xl font-bold">
-          <span className="mr-1 text-xl font-medium text-muted">NT$</span>
-          {monthPurchases === undefined ? '—' : total.toLocaleString('zh-TW')}
-        </p>
-        <p className="mt-1 text-sm text-muted">
-          {monthPurchases === undefined ? '讀取中…' : `本月採買 ${monthPurchases.length} 次`}
-        </p>
+      <Stack>
+        <Slot title="月份切換" phase="Phase 4">
+          <Bullets items={['本月／上個月／自訂月份（MonthSwitcher）']} />
+        </Slot>
+        <Slot title="本月總支出（大數字）" phase="Phase 4">
+          <Bullets items={['菜市場支出、好市多支出', '本月採買次數、平均每次採買金額', '與上個月相比：增減金額與比例（上月為 0 時不顯示比例）']} />
+        </Slot>
         <Link
-          to="/new"
-          className="mt-4 flex h-12 items-center justify-center rounded-xl bg-leaf text-base font-medium text-white active:bg-leaf-dark"
+          to={routes.newPurchase}
+          className="mx-4 flex h-12 items-center justify-center rounded-xl bg-leaf text-base font-medium text-white active:bg-leaf-dark"
         >
           ＋ 新增採買
         </Link>
-      </Card>
-      <div className="mt-4">
-        <ComingSoon
-          phase="Phase 4"
-          items={['菜市場／好市多支出拆分', '平均每次採買金額', '與上個月比較', '切換月份']}
-        />
-      </div>
+        <Slot title="最近 3 筆採買" phase="Phase 2">
+          <Bullets items={['日期、通路、金額；點選進入明細', '「查看全部」→ 採買紀錄']} />
+        </Slot>
+        <FlowLink to={routes.reports}>📊 月報／年報</FlowLink>
+      </Stack>
     </>
   );
 }

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 0.2.0 — 2026-12-12（全部框架）
+
+- 15 個頁面路徑全部建立，可點著走完所有流程（內容以虛線區塊標示，不放假資料）
+- 資料型別定案：表單狀態、草稿、PurchaseBundle；重量欄位依通路區分意義
+- 11 個分類、57 項預設食材（含預設單位與比較基準）
+- domain 介面定案：units、money、formMapping、validation、pricing、stats、backup
+- db 介面定案：purchaseRepo、draftRepo、ingredientRepo、backupRepo
+- 12 個共用元件 Props 定案（含 4 種圖表）
+- 測試規格：70 項 it.todo 對應 15 項驗收標準
+- 子頁面會亮起對應的底部分頁
+- 「已可離線使用」提示 4 秒後自動消失
+- 新增 recharts
+
 ## 0.1.0 — 2026-12-12（Phase 1）
 
 - 建立 React 19 + TypeScript + Vite 8 + Tailwind 4 專案
