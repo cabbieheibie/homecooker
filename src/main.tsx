@@ -2,12 +2,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { initDatabase, requestPersistentStorage } from './db/db';
+import { seedIngredients } from './db/ingredientRepo';
 import './index.css';
 
 async function bootstrap() {
   const root = createRoot(document.getElementById('root')!);
   try {
     await initDatabase();
+    await seedIngredients();
     void requestPersistentStorage();
     root.render(
       <StrictMode>

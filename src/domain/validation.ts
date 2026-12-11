@@ -1,15 +1,18 @@
-import { notImplemented } from './notImplemented';
-import type { Ingredient, PurchaseFormState } from './types';
+import { isValidDateString } from './date';
+import { parseDecimal, parseMoney } from './money';
+import { isBlankRow, isBlankStall, rowSubtotal } from './formMapping';
+import { unitKind } from './units';
+import type { Ingredient, ItemFormRow, PurchaseFormState } from './types';
 
 /**
  * 表單驗證：回傳所有錯誤（繁體中文），UI 依 path 標在對應欄位旁。
  *
  * 採買表單規則
  * - 日期必填且為合法日期。
- * - 菜市場：至少 1 個攤位；每個攤位至少要有「實付金額」或「1 項有價格的食材」才能存。
- *   食材名稱必填；數量 > 0；價格為 0 以上整數（空白＝未知）。
- * - 好市多：至少 1 項商品；名稱、數量、單件價格、包裝規格皆必填。
- * - 金額、數量不得為負數或非數字。
+ * - 完全空白的攤位、食材列自動忽略（不算錯）。
+ * - 菜市場：至少 1 個攤位；每個攤位至少要有「實付金額」或「1 項有價格的食材」。
+ *   食材名稱必填；數量 > 0；價格為 0 以上整數（空白＝未知）；單價可有小數。
+ * - 好市多：至少 1 項商品；名稱、數量、單價必填；單位是包／盒／瓶等時包裝規格必填。
  *
  * 食材表單規則
  * - 名稱必填、同分類中不可重複（停用的也算）。
@@ -26,13 +29,73 @@ export interface ValidationResult {
   errors: FieldError[];
 }
 
-export function validatePurchaseForm(_form: PurchaseFormState): ValidationResult {
-  return notImplemented('validatePurchaseForm', 'Phase 2');
+export class FormValidationError extends Error {
+  constructor(public readonly errors: FieldError[]) {
+    super(errors[0]?.message ?? '資料有誤');
+    this.name = 'FormValidationError';
+  }
+}
+
+const MSG = {
+  number: '請輸入正確的數字',
+  money: '請輸入正確的金額（整數）',
+};
+
+function checkRow(row: ItemFormRow, path: string, source: PurchaseFormState['source'], errors: FieldError[]) {
+  if (row.name.trim() === '') errors.push({ path: `${path}.name`, message: '請輸入食材名稱' });
+
+  const q = parseDecimal(row.quantity);
+  if (q === null || q === 'invalid' || q <= 0) errors.push({ path: `${path}.quantity`, message: '請輸入數量' });
+
+  if (row.priceMode === 'lineTotal') {
+    if (parseMoney(row.price) === 'invalid') errors.push({ path: `${path}.price`, message: MSG.money });
+  } else {
+    const p = parseDecimal(row.price);
+    if (p === 'invalid') errors.push({ path: `${path}.price`, message: MSG.number });
+    else if (p === null && source === 'costco') errors.push({ path: `${path}.price`, message: '請輸入價格' });
+  }
+
+  const w = parseDecimal(row.weightValue);
+  if (w === 'invalid') errors.push({ path: `${path}.weightValue`, message: MSG.number });
+  if (source === 'costco' && unitKind(row.unit) === 'count' && (w === null || w === 'invalid' || w <= 0)) {
+    errors.push({ path: `${path}.weightValue`, message: '請輸入包裝規格' });
+  }
+}
+
+export function validatePurchaseForm(form: PurchaseFormState): ValidationResult {
+  const errors: FieldError[] = [];
+  if (!isValidDateString(form.date)) errors.push({ path: 'date', message: '請選擇日期' });
+
+  if (form.source === 'market') {
+    const stalls = form.stalls.map((s, i) => [s, i] as const).filter(([s]) => !isBlankStall(s));
+    if (stalls.length === 0) errors.push({ path: 'stalls', message: '請至少輸入一個攤位的金額或食材' });
+    for (const [s, si] of stalls) {
+      const paid = parseMoney(s.paidAmount);
+      if (paid === 'invalid') errors.push({ path: `stalls.${si}.paidAmount`, message: MSG.money });
+      const rows = s.items.map((r, i) => [r, i] as const).filter(([r]) => !isBlankRow(r));
+      rows.forEach(([r, ri]) => checkRow(r, `stalls.${si}.items.${ri}`, 'market', errors));
+      const anyPriced = rows.some(([r]) => rowSubtotal(r) !== null);
+      if (paid === null && !anyPriced) {
+        errors.push({ path: `stalls.${si}.paidAmount`, message: '請輸入這攤的實付金額，或至少一項價格' });
+      }
+    }
+  } else {
+    const rows = form.items.map((r, i) => [r, i] as const).filter(([r]) => !isBlankRow(r));
+    if (rows.length === 0) errors.push({ path: 'items', message: '請至少新增一項商品' });
+    rows.forEach(([r, ri]) => checkRow(r, `items.${ri}`, 'costco', errors));
+  }
+  return { ok: errors.length === 0, errors };
 }
 
 export function validateIngredient(
-  _draft: Pick<Ingredient, 'name' | 'category'> & { id?: string },
-  _existing: ReadonlyArray<Ingredient>,
+  draft: Pick<Ingredient, 'name' | 'category'> & { id?: string },
+  existing: ReadonlyArray<Ingredient>,
 ): ValidationResult {
-  return notImplemented('validateIngredient', 'Phase 3');
+  const errors: FieldError[] = [];
+  const name = draft.name.trim();
+  if (name === '') errors.push({ path: 'name', message: '請輸入食材名稱' });
+  else if (existing.some((e) => e.id !== draft.id && e.category === draft.category && e.name === name)) {
+    errors.push({ path: 'name', message: '同分類已有相同名稱的食材' });
+  }
+  return { ok: errors.length === 0, errors };
 }

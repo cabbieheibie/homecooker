@@ -2,6 +2,29 @@ import { Link } from 'react-router-dom';
 import { currentMonthTW, formatMonthLabel } from '../../domain/date';
 import { Bullets, FlowLink, PageHeader, Slot, Stack } from '../../components/ui';
 import { routes } from '../../app/routes';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { listPurchaseBundles } from '../../db/purchaseRepo';
+import { PurchaseCard } from '../history/PurchaseCard';
+
+function RecentPurchases() {
+  const recent = useLiveQuery(async () => (await listPurchaseBundles()).slice(0, 3), []);
+  if (!recent || recent.length === 0) return null;
+  return (
+    <section className="mx-4">
+      <div className="mb-1.5 flex items-center justify-between px-1">
+        <h2 className="text-sm font-semibold">最近採買</h2>
+        <Link to={routes.history} className="text-xs text-leaf-dark">
+          查看全部 ›
+        </Link>
+      </div>
+      <div className="space-y-2">
+        {recent.map((b) => (
+          <PurchaseCard key={b.purchase.id} bundle={b} />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function HomePage() {
   const month = currentMonthTW();
@@ -31,9 +54,7 @@ export function HomePage() {
         >
           ＋ 新增採買
         </Link>
-        <Slot title="最近 3 筆採買" phase="Phase 2">
-          <Bullets items={['日期、通路、金額；點選進入明細', '「查看全部」→ 採買紀錄']} />
-        </Slot>
+        <RecentPurchases />
         <FlowLink to={routes.reports}>📊 月報／年報</FlowLink>
       </Stack>
     </>

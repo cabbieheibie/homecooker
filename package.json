@@ -1,6 +1,6 @@
 {
   "name": "home-cooking-tracker",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "家庭煮婦｜家庭伙食費管理 PWA",
   "scripts": {
     "dev": "vite",

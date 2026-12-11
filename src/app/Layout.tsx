@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { ChartIcon, GearIcon, HomeIcon, ListIcon, PlusIcon } from '../components/icons';
 import { UpdatePrompt } from '../components/UpdatePrompt';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { ToastHost } from '../components/Toast';
 
 /** match：屬於這個分頁的路徑開頭（子頁面也亮起對應分頁） */
 const tabs = [
@@ -24,6 +25,7 @@ export function Layout() {
         <Outlet />
       </main>
       <UpdatePrompt />
+      <ToastHost />
       <nav
         aria-label="主要導覽"
         className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/95 backdrop-blur"

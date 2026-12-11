@@ -1,4 +1,5 @@
-import { notImplemented } from './notImplemented';
+import { unitKind } from './units';
+import type { PackSize, PurchaseUnit } from './types';
 
 /**
  * 金額計算（規格 2.1、2.2）
@@ -37,47 +38,79 @@ export interface StallTotals {
 
 /** 計算單一攤位的金額 */
 export function computeStallTotals(
-  _itemSubtotals: ReadonlyArray<number | null>,
-  _paidAmount: number | null,
+  itemSubtotals: ReadonlyArray<number | null>,
+  paidAmount: number | null,
 ): StallTotals {
-  return notImplemented('computeStallTotals', 'Phase 2');
+  const priced = itemSubtotals.filter((v): v is number => v !== null);
+  const knownSum = priced.reduce((s, v) => s + v, 0);
+  const itemCount = itemSubtotals.length;
+  const pricedCount = priced.length;
+
+  let mode: StallMode;
+  if (pricedCount === 0) mode = paidAmount === null ? 'empty' : 'totalOnly';
+  else if (pricedCount === itemCount) mode = 'itemized';
+  else mode = 'mixed';
+
+  return {
+    mode,
+    knownSum,
+    pricedCount,
+    itemCount,
+    effectiveTotal: paidAmount ?? knownSum,
+    difference: paidAmount === null ? 0 : paidAmount - knownSum,
+  };
 }
 
 /** 菜市場一次採買的總額＝各攤位有效金額加總 */
-export function computeMarketTotal(_stalls: ReadonlyArray<StallTotals>): number {
-  return notImplemented('computeMarketTotal', 'Phase 2');
+export function computeMarketTotal(stalls: ReadonlyArray<StallTotals>): number {
+  return stalls.reduce((s, t) => s + t.effectiveTotal, 0);
 }
 
 /**
  * 「單價 × 數量」計價的小計（菜市場、好市多共用），四捨五入到整數元。
  * 例：1.5 台斤 × 120 元/台斤 ＝ 180；2 公斤 × 215 元/公斤 ＝ 430；2 瓶 × 129 ＝ 258
  */
-export function computeLineSubtotal(_quantity: number, _unitPrice: number): number {
-  return notImplemented('computeLineSubtotal', 'Phase 2');
+export function computeLineSubtotal(quantity: number, unitPrice: number): number {
+  // 先修正浮點誤差（1.83 × 215 = 393.44999…），再四捨五入
+  return Math.round(Number((quantity * unitPrice).toFixed(6)));
 }
 
 /**
- * 包裝規格自動帶入：食材有預設規格（金針菇 200 g）且購買單位不是重量/容量時，回傳預設規格；
- * 使用者手動改過規格（weightFromDefault=false）就不再覆蓋。
+ * 包裝規格自動帶入：食材有預設規格（金針菇 200 g）且購買單位不是重量/容量時，回傳預設規格。
+ * 使用者手動改過規格（weightFromDefault=false）就不再覆蓋（由表單處理）。
  */
-export function defaultPackFor(
-  _unit: string,
-  _ingredientPack: { value: number; unit: string } | null,
-): { value: number; unit: string } | null {
-  return notImplemented('defaultPackFor', 'Phase 2');
+export function defaultPackFor(unit: PurchaseUnit, ingredientPack: PackSize | null): PackSize | null {
+  if (!ingredientPack) return null;
+  return unitKind(unit) === 'count' ? ingredientPack : null;
 }
 
 /** 好市多購物總額＝所有商品小計加總 */
-export function computeCostcoTotal(_subtotals: ReadonlyArray<number>): number {
-  return notImplemented('computeCostcoTotal', 'Phase 2');
+export function computeCostcoTotal(subtotals: ReadonlyArray<number>): number {
+  return subtotals.reduce((s, v) => s + v, 0);
 }
 
-/** 把輸入字串轉成金額整數；空白回傳 null；非數字或負數回傳 'invalid' */
-export function parseMoney(_input: string): number | null | 'invalid' {
-  return notImplemented('parseMoney', 'Phase 2');
+function clean(input: string): string {
+  return input.trim().replace(/,/g, '').replace(/^NT\$/i, '');
+}
+
+/** 把輸入字串轉成金額整數；空白回傳 null；非數字、小數或負數回傳 'invalid' */
+export function parseMoney(input: string): number | null | 'invalid' {
+  const s = clean(input);
+  if (s === '') return null;
+  if (!/^\d+$/.test(s)) return 'invalid';
+  return Number(s);
+}
+
+/** 數量、重量、單價：可有小數；空白 null；負數或非數字 'invalid' */
+export function parseDecimal(input: string): number | null | 'invalid' {
+  const s = clean(input);
+  if (s === '') return null;
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return 'invalid';
+  return Number(s);
 }
 
 /** 顯示用：NT$1,234 */
-export function formatMoney(_amount: number): string {
-  return notImplemented('formatMoney', 'Phase 2');
+export function formatMoney(amount: number): string {
+  const sign = amount < 0 ? '−' : '';
+  return `${sign}NT$${Math.abs(amount).toLocaleString('en-US')}`;
 }

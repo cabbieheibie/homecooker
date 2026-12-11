@@ -1,4 +1,5 @@
-import { notImplemented } from '../domain/notImplemented';
+import { db as defaultDb, type HomeCookingDB } from './db';
+import { nowIso } from '../domain/date';
 import type { Draft, PurchaseFormState, PurchaseSource } from '../domain/types';
 
 /**
@@ -6,18 +7,24 @@ import type { Draft, PurchaseFormState, PurchaseSource } from '../domain/types';
  * 新增採買頁面打開時，若有草稿就詢問「繼續上次未完成的紀錄？」
  */
 
-export function draftId(_source: PurchaseSource, _purchaseId: string | null): string {
-  return notImplemented('draftId', 'Phase 2');
+export function draftId(source: PurchaseSource, purchaseId: string | null): string {
+  return purchaseId ? `edit-${purchaseId}` : `new-${source}`;
 }
 
-export async function saveDraft(_form: PurchaseFormState, _purchaseId: string | null): Promise<void> {
-  return notImplemented('saveDraft', 'Phase 2');
+export async function saveDraft(form: PurchaseFormState, purchaseId: string | null, database: HomeCookingDB = defaultDb): Promise<void> {
+  await database.drafts.put({
+    id: draftId(form.source, purchaseId),
+    source: form.source,
+    purchaseId,
+    payload: form,
+    updatedAt: nowIso(),
+  });
 }
 
-export async function getDraft(_id: string): Promise<Draft | undefined> {
-  return notImplemented('getDraft', 'Phase 2');
+export async function getDraft(id: string, database: HomeCookingDB = defaultDb): Promise<Draft | undefined> {
+  return database.drafts.get(id);
 }
 
-export async function deleteDraft(_id: string): Promise<void> {
-  return notImplemented('deleteDraft', 'Phase 2');
+export async function deleteDraft(id: string, database: HomeCookingDB = defaultDb): Promise<void> {
+  await database.drafts.delete(id);
 }
