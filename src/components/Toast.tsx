@@ -42,7 +42,3 @@ export function ToastHost() {
     </div>
   );
 }
-
-export function Toast(_props: ToastProps): null {
-  return null;
-}

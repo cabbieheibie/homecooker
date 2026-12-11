@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { deletePurchase, getPurchaseBundle } from '../../db/purchaseRepo';
 import { computeStallTotals, formatMoney } from '../../domain/money';
+import { computeItemPrices, priceSummary } from '../../domain/pricing';
 import { PageHeader } from '../../components/ui';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { showToast } from '../../components/Toast';
@@ -53,7 +54,7 @@ export function PurchaseDetailPage() {
                   <h2 className="font-semibold">{s.name || `攤位 ${si + 1}`}</h2>
                   <span className="tabular font-semibold">{formatMoney(s.totalAmount)}</span>
                 </div>
-                <ItemList items={list} />
+                <ItemList items={list} source="market" />
                 <div className="mt-2 space-y-0.5 border-t border-line pt-2 text-xs text-muted">
                   {s.paidAmount !== null && (
                     <p className="flex justify-between">
@@ -79,7 +80,7 @@ export function PurchaseDetailPage() {
           })
         ) : (
           <section className="rounded-2xl border border-line bg-paper p-3.5">
-            <ItemList items={items} />
+            <ItemList items={items} source="costco" />
           </section>
         )}
       </div>
@@ -111,7 +112,7 @@ export function PurchaseDetailPage() {
   );
 }
 
-function ItemList({ items }: { items: PurchaseItem[] }) {
+function ItemList({ items, source }: { items: PurchaseItem[]; source: 'market' | 'costco' }) {
   if (items.length === 0) return <p className="mt-2 text-xs text-muted">（沒有記錄食材明細）</p>;
   return (
     <ul className="mt-2 divide-y divide-line">
@@ -120,6 +121,9 @@ function ItemList({ items }: { items: PurchaseItem[] }) {
           <div className="min-w-0">
             <p className="text-sm">{it.itemNameSnapshot}</p>
             <p className="text-xs text-muted">{describeQuantity(it)}</p>
+            {priceSummary(computeItemPrices(it), source).length > 0 && (
+              <p className="text-[11px] text-leaf-dark">{priceSummary(computeItemPrices(it), source).join('・')}</p>
+            )}
             {it.note && <p className="text-xs text-muted">📝 {it.note}</p>}
           </div>
           <span className={`tabular shrink-0 text-sm ${it.subtotal === null ? 'text-muted' : ''}`}>{itemAmount(it)}</span>

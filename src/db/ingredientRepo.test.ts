@@ -1,0 +1,61 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { HomeCookingDB } from './db';
+import { addIngredientQuick, defaultsForCategory, listIngredients, saveIngredient, seedIngredients, setIngredientActive, toggleFavorite } from './ingredientRepo';
+import { FormValidationError, validateIngredient } from '../domain/validation';
+
+let d: HomeCookingDB;
+let n = 0;
+beforeEach(async () => {
+  d = new HomeCookingDB(`t-ing-${n++}`);
+  await seedIngredients(d);
+});
+afterEach(async () => {
+  d.close();
+  await d.delete();
+});
+
+const base = { isActive: true, isFavorite: false, note: '', ...defaultsForCategory('vegetable') };
+
+describe('食材管理', () => {
+  it('新增自訂食材', async () => {
+    const id = await saveIngredient({ ...base, name: ' 秋葵 ', category: 'vegetable' }, d);
+    const i = await d.ingredients.get(id);
+    expect(i).toMatchObject({ name: '秋葵', isBuiltIn: false, defaultUnit: 'jin' });
+  });
+  it('同分類同名 → 「同分類已有相同名稱的食材」', async () => {
+    await expect(saveIngredient({ ...base, name: '高麗菜', category: 'vegetable' }, d)).rejects.toBeInstanceOf(FormValidationError);
+  });
+  it('不同分類可以同名', async () => {
+    await expect(saveIngredient({ ...base, name: '高麗菜', category: 'other' }, d)).resolves.toBeTypeOf('string');
+  });
+  it('編輯：修改金針菇預設規格', async () => {
+    const enoki = (await d.ingredients.where('name').equals('金針菇').first())!;
+    await saveIngredient({ ...enoki, defaultPackSize: { value: 180, unit: 'g' } }, d);
+    expect((await d.ingredients.get(enoki.id))?.defaultPackSize).toEqual({ value: 180, unit: 'g' });
+  });
+  it('停用後不出現在選單；重新啟用後恢復', async () => {
+    const c = (await d.ingredients.where('name').equals('高麗菜').first())!;
+    await setIngredientActive(c.id, false, d);
+    expect((await listIngredients({}, d)).some((i) => i.id === c.id)).toBe(false);
+    expect((await listIngredients({ includeInactive: true }, d)).some((i) => i.id === c.id)).toBe(true);
+    await setIngredientActive(c.id, true, d);
+    expect((await listIngredients({}, d)).some((i) => i.id === c.id)).toBe(true);
+  });
+  it('常買切換', async () => {
+    const c = (await d.ingredients.where('name').equals('雞蛋').first())!;
+    await toggleFavorite(c.id, d);
+    expect((await d.ingredients.get(c.id))?.isFavorite).toBe(true);
+    await toggleFavorite(c.id, d);
+    expect((await d.ingredients.get(c.id))?.isFavorite).toBe(false);
+  });
+  it('採買時輸入已停用的食材名稱 → 自動重新啟用，不重複建立', async () => {
+    const c = (await d.ingredients.where('name').equals('菠菜').first())!;
+    await setIngredientActive(c.id, false, d);
+    const r = await addIngredientQuick('菠菜', 'vegetable', d);
+    expect(r.id).toBe(c.id);
+    expect((await d.ingredients.get(c.id))?.isActive).toBe(true);
+  });
+  it('validateIngredient：名稱空白', () => {
+    expect(validateIngredient({ name: ' ', category: 'other' }, []).errors[0]?.message).toBe('請輸入食材名稱');
+  });
+});

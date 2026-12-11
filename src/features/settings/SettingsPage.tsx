@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { DB_SCHEMA_VERSION, db, getSetting, SETTING_KEYS } from '../../db/db';
-import { Bullets, Card, FlowLink, PageHeader, Slot, Stack } from '../../components/ui';
+import { DB_SCHEMA_VERSION, db, getSetting, setSetting, SETTING_KEYS } from '../../db/db';
+import { SegmentedControl } from '../../components/SegmentedControl';
+import { getLastBackupAt } from '../../db/backupRepo';
+import { toTaiwanDate } from '../../domain/date';
+import { Card, FlowLink, PageHeader, Stack } from '../../components/ui';
 import { routes } from '../../app/routes';
 
 const WEIGHT_LABEL: Record<string, string> = { jin: '台斤', kg: '公斤', g: '公克' };
@@ -12,6 +15,7 @@ export function SettingsPage() {
     purchases: await db.purchases.count(),
     ingredients: await db.ingredients.count(),
   }));
+  const lastBackup = useLiveQuery(() => getLastBackupAt(), []);
   const [persisted, setPersisted] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -23,10 +27,20 @@ export function SettingsPage() {
       <PageHeader title="設定" />
       <Stack>
         <FlowLink to={routes.ingredients}>🥕 食材管理</FlowLink>
-        <FlowLink to={routes.backup}>💾 備份與還原</FlowLink>
-        <Slot title="預設重量單位切換" phase="Phase 3">
-          <Bullets items={['台斤（預設）／公克／公斤']} />
-        </Slot>
+        <FlowLink to={routes.backup}>💾 備份與還原{lastBackup !== undefined && <span className="ml-2 text-xs text-muted">{lastBackup ? `上次 ${toTaiwanDate(new Date(lastBackup))}` : '尚未備份'}</span>}</FlowLink>
+        <Card>
+          <p className="mb-2 text-sm">預設重量單位（新食材、自由輸入時使用）</p>
+          <SegmentedControl
+            ariaLabel="預設重量單位"
+            value={(defaultUnit ?? 'jin') as 'jin' | 'g' | 'kg'}
+            onChange={(v) => void setSetting(SETTING_KEYS.defaultWeightUnit, v)}
+            options={[
+              { value: 'jin', label: '台斤' },
+              { value: 'g', label: '公克' },
+              { value: 'kg', label: '公斤' },
+            ]}
+          />
+        </Card>
         <Card>
           <Row label="預設重量單位" value={defaultUnit ? (WEIGHT_LABEL[defaultUnit] ?? defaultUnit) : '—'} />
           <Row label="採買紀錄" value={counts ? `${counts.purchases} 筆` : '—'} />

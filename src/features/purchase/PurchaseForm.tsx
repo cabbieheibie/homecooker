@@ -11,6 +11,7 @@ import { showToast } from '../../components/Toast';
 import { addIngredientQuick } from '../../db/ingredientRepo';
 import {
   changeRowUnit,
+  rowToItem,
   emptyStall,
   formTotal,
   rowFromCustom,
@@ -19,6 +20,7 @@ import {
   stallFormTotals,
 } from '../../domain/formMapping';
 import { formatMoney } from '../../domain/money';
+import { computeItemPrices, priceSummary } from '../../domain/pricing';
 import { unitKind, unitLabel } from '../../domain/units';
 import { routes } from '../../app/routes';
 import type { Ingredient, ItemFormRow, PurchaseSource, StallFormBlock } from '../../domain/types';
@@ -321,6 +323,18 @@ function AddItemButton({ label, onClick }: { label: string; onClick: () => void 
 
 // ───────────── 食材／商品列 ─────────────
 
+/** 即時單價：「215 元／公斤・21.5 元／100g」 */
+function UnitPriceHint({ row, source }: { row: ItemFormRow; source: PurchaseSource }) {
+  const parts = priceSummary(computeItemPrices(rowToItem(row, '', null, 0)), source);
+  // 只有「元／把」這種跟輸入一模一樣的資訊就不重複顯示
+  if (parts.length === 0 || (parts.length === 1 && row.priceMode === 'perUnit')) return null;
+  return (
+    <p className="mt-1.5 text-right text-[11px] text-muted" data-testid="unit-price">
+      {parts.join('・')}
+    </p>
+  );
+}
+
 function ItemRow({
   source,
   row,
@@ -456,6 +470,8 @@ function ItemRow({
           </div>
         </div>
       </div>
+
+      <UnitPriceHint row={row} source={source} />
 
       {showNote && (
         <input

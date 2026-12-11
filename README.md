@@ -1,43 +1,61 @@
 # 家庭煮婦｜家庭伙食費管理 PWA
 
-手機優先、本機儲存、可離線使用的家庭伙食費記帳工具。（目前進度：Phase 2 完成（採買記帳可用），詳見 `docs/Framework.md`，詳見 `docs/Roadmap.md`）
+記錄菜市場與好市多採買、追蹤食材價格的手機記帳工具。
+資料只存在手機裡（IndexedDB），不需要帳號，離線也能用。
+
+> 版本 1.0.0・五個開發階段全部完成・155 項自動測試通過
+
+## 功能
+
+| 功能 | 說明 |
+|---|---|
+| 🥬 菜市場記帳 | 一次採買多個攤位、每攤多項食材；可只填整攤總價、只填部分價格，差額只列入總額不拆分 |
+| 🛒 好市多記帳 | 數量 × 單價自動計算；肉類用公斤計價；即時顯示每公斤、每 100g 單價 |
+| ⚖️ 單位 | 預設台斤，支援公克、公斤、ml、L、顆、把、包…；包裝規格自動帶入（金針菇 200 g） |
+| 🥕 食材資料庫 | 57 項預設食材、11 個分類；可新增、編輯、停用、設為常買 |
+| 📈 價格追蹤 | 每種食材的最近／最低／最高／平均單價、折線圖、菜市場 vs 好市多比較 |
+| 📊 報表 | 首頁月總覽與上月比較；月報、年報、通路比例、分類支出、食材排行 |
+| 💾 備份 | JSON 完整備份；匯入前檢查格式；完整覆蓋或合併；7 天未備份提醒 |
+| 📱 PWA | 可加入 iPhone 主畫面、離線使用、新版本更新提示 |
+
+## 上傳 GitHub 與安裝到 iPhone
+
+請看 **[docs/DEPLOY.md](docs/DEPLOY.md)**（一步一步說明）。
 
 ## 開發
 
+需求：Node.js 22 以上。
+
 ```bash
 npm install
-npm run dev        # 開發伺服器
-npm test           # 單元測試
+npm run dev        # 開發伺服器 http://localhost:5173
+npm test           # 單元與資料庫測試（155 項）
 npm run build      # 型別檢查 + 正式版打包（輸出到 dist/）
 npm run preview    # 預覽正式版（可測試 PWA 與離線）
 ```
 
-需求：Node.js 22 以上。
+## 技術架構
 
-## 部署到 GitHub Pages
-
-1. 在 GitHub 建立新的 repository（例如 `home-cooking-tracker`），把這個資料夾推上去（分支 `main`）。
-2. 到 repo 的 **Settings → Pages → Build and deployment → Source** 選 **GitHub Actions**。
-3. 每次 push 到 `main`，會自動測試、打包、部署。
-4. 網址：`https://<你的帳號>.github.io/<repo 名稱>/`
-
-## 安裝到 iPhone
-
-1. 用 **Safari** 打開上面的網址。
-2. 點下方「分享」→「加入主畫面」。
-3. 從主畫面開啟，就是獨立 App，離線也能用。
-
-## 資料夾結構
+React 19・TypeScript・Vite 8・Tailwind CSS 4・Dexie 4（IndexedDB）・Recharts 3・vite-plugin-pwa・Vitest
 
 ```
 src/
-  domain/    純計算邏輯（型別、日期、換算、金額），全部有單元測試
-  db/        Dexie / IndexedDB 資料庫
-  features/  各頁面
-  components/共用元件
-docs/        PRD、Roadmap、CHANGELOG
+├─ domain/      純計算邏輯（金額、單位換算、單價、報表、備份格式），全部有單元測試
+├─ db/          IndexedDB 資料存取（存檔、刪除、匯入皆為單一 transaction）
+├─ components/  共用元件（輸入框、食材選擇器、圖表…）
+├─ features/    各頁面
+└─ app/         路由與版面
+docs/           PRD（決策紀錄）、Framework（架構與規則）、Roadmap、CHANGELOG、DEPLOY
 ```
+
+## 計算規則摘要
+
+- **攤位金額**＝實付金額；沒填實付時＝已知明細加總。採買總額只加攤位金額，不重複計算明細。
+- **未拆分金額**＝實付 − 已知明細，只列入總額，不分攤到任何食材或分類。
+- **單價**只用有個別價格的明細計算；「元／把」與「元／台斤」不混比。
+- **1 台斤 ＝ 600 g**；所有日期以台灣時區計算。
 
 ## 資料安全
 
-所有資料只存在手機瀏覽器的 IndexedDB，不會上傳。清除 Safari 網站資料或換手機前，請先用「設定 → 備份」（Phase 5 完成）。
+所有資料只存在手機瀏覽器的 IndexedDB，不會上傳到任何伺服器。
+清除 Safari 網站資料、刪除主畫面 App 或換手機前，請先到「設定 → 備份與還原」匯出備份。

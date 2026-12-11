@@ -154,7 +154,7 @@ export function formTotal(form: PurchaseFormState): number {
 
 // ───────────── 表單 ⇄ 資料庫 ─────────────
 
-function rowToItem(row: ItemFormRow, purchaseId: string, stallId: string | null, sortOrder: number): PurchaseItem {
+export function rowToItem(row: ItemFormRow, purchaseId: string, stallId: string | null, sortOrder: number): PurchaseItem {
   const quantity = parseDecimal(row.quantity);
   const pack = parseDecimal(row.weightValue);
   const hasPack = unitKind(row.unit) === 'count' && typeof pack === 'number' && pack > 0;

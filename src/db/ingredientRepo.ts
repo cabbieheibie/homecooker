@@ -1,21 +1,21 @@
 import { db as defaultDb, type HomeCookingDB, SETTING_KEYS } from './db';
-import { notImplemented } from '../domain/notImplemented';
 import { newId } from '../domain/id';
 import { nowIso } from '../domain/date';
 import { SEED_INGREDIENTS, SEED_VERSION } from '../domain/seed';
 import { CATEGORIES } from '../domain/categories';
+import { FormValidationError, validateIngredient } from '../domain/validation';
 import type { CategoryId, Ingredient } from '../domain/types';
 
 /**
  * 食材資料存取
  *
  * - 不提供真正刪除，只能停用（歷史紀錄靠名稱快照，停用不影響報表）。
- * - 自由輸入的新食材，在存檔採買時可勾選「加入食材資料庫」。
+ * - 自由輸入的新食材，在採買時可勾選「加入食材資料庫」。
  */
 
 const catOrder = new Map(CATEGORIES.map((c, i) => [c.id, i]));
-const byCategoryThenOrder = (a: Ingredient, b: Ingredient) =>
-  (catOrder.get(a.category)! - catOrder.get(b.category)!) || a.sortOrder - b.sortOrder;
+export const byCategoryThenOrder = (a: Ingredient, b: Ingredient) =>
+  catOrder.get(a.category)! - catOrder.get(b.category)! || a.sortOrder - b.sortOrder;
 
 /** 第一次開啟或預設清單升版時，補上缺少的預設食材（不覆蓋使用者修改） */
 export async function seedIngredients(database: HomeCookingDB = defaultDb): Promise<number> {
@@ -42,10 +42,13 @@ export async function seedIngredients(database: HomeCookingDB = defaultDb): Prom
   });
 }
 
-export async function listIngredients(opts: { includeInactive?: boolean; category?: CategoryId } = {}): Promise<Ingredient[]> {
+export async function listIngredients(
+  opts: { includeInactive?: boolean; category?: CategoryId } = {},
+  database: HomeCookingDB = defaultDb,
+): Promise<Ingredient[]> {
   const all = opts.category
-    ? await defaultDb.ingredients.where('category').equals(opts.category).toArray()
-    : await defaultDb.ingredients.toArray();
+    ? await database.ingredients.where('category').equals(opts.category).toArray()
+    : await database.ingredients.toArray();
   return all.filter((i) => opts.includeInactive || i.isActive).sort(byCategoryThenOrder);
 }
 
@@ -64,28 +67,40 @@ export async function searchIngredients(keyword: string, limit: number): Promise
   return filterIngredients(await defaultDb.ingredients.toArray(), keyword, limit);
 }
 
-/** 新增食材（採買時輸入的新名稱可加入資料庫）；同分類同名已存在則回傳既有 id */
-export async function addIngredientQuick(name: string, category: CategoryId, database: HomeCookingDB = defaultDb): Promise<Ingredient> {
-  const trimmed = name.trim();
-  const found = await database.ingredients.where('name').equals(trimmed).filter((i) => i.category === category).first();
-  if (found) return found;
-  const now = nowIso();
-  const count = await database.ingredients.where('category').equals(category).count();
+/** 依分類給新食材合理的預設值 */
+export function defaultsForCategory(category: CategoryId): Pick<
+  Ingredient,
+  'defaultUnit' | 'defaultPriceMode' | 'costcoDefaultUnit' | 'defaultPackSize' | 'comparisonUnit'
+> {
   const isWeighed = ['vegetable', 'meat', 'seafood', 'fruit'].includes(category);
-  const ing: Ingredient = {
-    id: newId(),
-    name: trimmed,
-    category,
+  return {
     defaultUnit: isWeighed ? 'jin' : '包',
     defaultPriceMode: category === 'meat' ? 'perUnit' : 'lineTotal',
     costcoDefaultUnit: category === 'meat' ? 'kg' : '包',
     defaultPackSize: null,
     comparisonUnit: isWeighed ? 'perJin' : 'per100g',
+  };
+}
+
+/** 新增食材（採買時輸入的新名稱）；同分類同名已存在則回傳既有那筆 */
+export async function addIngredientQuick(name: string, category: CategoryId, database: HomeCookingDB = defaultDb): Promise<Ingredient> {
+  const trimmed = name.trim();
+  const found = await database.ingredients.where('name').equals(trimmed).filter((i) => i.category === category).first();
+  if (found) {
+    if (!found.isActive) await database.ingredients.update(found.id, { isActive: true, updatedAt: nowIso() });
+    return { ...found, isActive: true };
+  }
+  const now = nowIso();
+  const ing: Ingredient = {
+    id: newId(),
+    name: trimmed,
+    category,
+    ...defaultsForCategory(category),
     isActive: true,
     isFavorite: false,
     isBuiltIn: false,
     note: '',
-    sortOrder: 1000 + count,
+    sortOrder: 1000 + (await database.ingredients.where('category').equals(category).count()),
     createdAt: now,
     updatedAt: now,
   };
@@ -93,16 +108,43 @@ export async function addIngredientQuick(name: string, category: CategoryId, dat
   return ing;
 }
 
-export async function saveIngredient(
-  _data: Omit<Ingredient, 'id' | 'createdAt' | 'updatedAt' | 'sortOrder' | 'isBuiltIn'> & { id?: string },
-): Promise<string> {
-  return notImplemented('saveIngredient', 'Phase 3');
+export type IngredientInput = Omit<Ingredient, 'id' | 'createdAt' | 'updatedAt' | 'sortOrder' | 'isBuiltIn'> & { id?: string };
+
+/** 新增或修改食材；驗證失敗丟出 FormValidationError */
+export async function saveIngredient(data: IngredientInput, database: HomeCookingDB = defaultDb): Promise<string> {
+  return database.transaction('rw', database.ingredients, async () => {
+    const all = await database.ingredients.toArray();
+    const v = validateIngredient({ id: data.id, name: data.name, category: data.category }, all);
+    if (!v.ok) throw new FormValidationError(v.errors);
+    const now = nowIso();
+    const name = data.name.trim();
+    if (data.id) {
+      const old = all.find((i) => i.id === data.id);
+      if (!old) throw new Error('找不到這項食材');
+      // 換分類時排到新分類最後
+      const sortOrder = old.category === data.category ? old.sortOrder : 1000 + all.filter((i) => i.category === data.category).length;
+      await database.ingredients.put({ ...old, ...data, id: old.id, name, sortOrder, updatedAt: now });
+      return old.id;
+    }
+    const id = newId();
+    await database.ingredients.add({
+      ...data,
+      id,
+      name,
+      isBuiltIn: false,
+      sortOrder: 1000 + all.filter((i) => i.category === data.category).length,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return id;
+  });
 }
 
-export async function setIngredientActive(_id: string, _active: boolean): Promise<void> {
-  return notImplemented('setIngredientActive', 'Phase 3');
+export async function setIngredientActive(id: string, active: boolean, database: HomeCookingDB = defaultDb): Promise<void> {
+  await database.ingredients.update(id, { isActive: active, updatedAt: nowIso() });
 }
 
-export async function toggleFavorite(_id: string): Promise<void> {
-  return notImplemented('toggleFavorite', 'Phase 3');
+export async function toggleFavorite(id: string, database: HomeCookingDB = defaultDb): Promise<void> {
+  const i = await database.ingredients.get(id);
+  if (i) await database.ingredients.update(id, { isFavorite: !i.isFavorite, updatedAt: nowIso() });
 }

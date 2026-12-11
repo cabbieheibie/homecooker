@@ -31,6 +31,7 @@ export function IngredientPicker({ open, onPick, onClose }: IngredientPickerProp
   const byId = useMemo(() => new Map((all ?? []).map((i) => [i.id, i])), [all]);
   const results = useMemo(() => filterIngredients(all ?? [], keyword, 30), [all, keyword]);
   const recent = (recentIds ?? []).map((id) => byId.get(id)).filter((i): i is Ingredient => !!i);
+  const favorites = (all ?? []).filter((i) => i.isFavorite);
   const k = keyword.trim();
   const exact = results.some((r) => r.name === k);
 
@@ -105,6 +106,7 @@ export function IngredientPicker({ open, onPick, onClose }: IngredientPickerProp
           </>
         ) : (
           <>
+            {favorites.length > 0 && <ChipSection title="⭐ 常買" items={favorites} onPick={pick} />}
             {recent.length > 0 && <ChipSection title="🕘 最近購買" items={recent} onPick={pick} />}
             {CATEGORIES.map((c) => {
               const items = (all ?? []).filter((i) => i.category === c.id);

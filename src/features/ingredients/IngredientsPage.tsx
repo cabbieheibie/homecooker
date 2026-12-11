@@ -1,85 +1,122 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { listIngredients, toggleFavorite } from '../../db/ingredientRepo';
 import { CATEGORIES } from '../../domain/categories';
-import { SEED_INGREDIENTS } from '../../domain/seed';
-import { UNIT_LABEL } from '../../domain/units';
-import type { ComparisonUnit, MeasureUnit, PurchaseUnit } from '../../domain/types';
-import { Bullets, Card, PageHeader, Slot, Stack } from '../../components/ui';
+import { comparisonLabel } from '../../domain/pricing';
+import { unitLabel } from '../../domain/units';
+import { PageHeader } from '../../components/ui';
+import { inputBase } from '../../components/inputs';
 import { routes } from '../../app/routes';
-
-// 框架審閱用的顯示文字（正式版由 units.ts / pricing.ts 提供）
-const unitText = (u: PurchaseUnit) => UNIT_LABEL[u as MeasureUnit] ?? u;
-const basisText: Record<string, string> = {
-  perJin: '元／台斤',
-  per100g: '元／100g',
-  perKg: '元／kg',
-  per100ml: '元／100ml',
-  perL: '元／L',
-};
-const compText = (c: ComparisonUnit) => basisText[c] ?? `元／${c.replace('per:', '')}`;
+import type { CategoryId, Ingredient } from '../../domain/types';
 
 export function IngredientsPage() {
+  const [keyword, setKeyword] = useState('');
+  const [category, setCategory] = useState<CategoryId | 'fav' | ''>('');
+  const [showInactive, setShowInactive] = useState(false);
+  const all = useLiveQuery(() => listIngredients({ includeInactive: true }), []);
+
+  const k = keyword.trim();
+  const list = (all ?? []).filter(
+    (i) =>
+      (showInactive || i.isActive) &&
+      (!k || i.name.includes(k)) &&
+      (category === '' || (category === 'fav' ? i.isFavorite : i.category === category)),
+  );
+  const inactiveCount = (all ?? []).filter((i) => !i.isActive).length;
+
   return (
     <>
       <PageHeader
         title="食材管理"
+        subtitle={all ? `${all.filter((i) => i.isActive).length} 項使用中` : undefined}
         back={routes.settings}
         right={
-          <Link to={routes.newIngredient} className="rounded-full bg-leaf px-3 py-1.5 text-sm text-white">
+          <Link to={`${routes.newIngredient}${category && category !== 'fav' ? `?category=${category}` : ''}`} className="rounded-full bg-leaf px-3 py-1.5 text-sm text-white">
             ＋ 新增
           </Link>
         }
       />
-      <Stack>
-        <Slot title="搜尋＋分類標籤＋顯示停用" phase="Phase 3">
-          <Bullets items={['每列：名稱、預設單位、比較基準、☆ 常買、停用開關；點選 → 編輯']} />
-        </Slot>
-        <p className="px-5 text-xs text-muted">
-          以下是 Phase 3 第一次開啟時會寫入的預設食材（共 {SEED_INGREDIENTS.length} 項），「元／台斤」表示填單價、自動算總額；其他填這項金額。
-        </p>
-        {CATEGORIES.map((c) => {
-          const list = SEED_INGREDIENTS.filter((s) => s.category === c.id);
-          return (
-            <Card key={c.id} className="!p-3">
-              <h2 className="mb-1.5 text-sm font-semibold">
-                {c.emoji} {c.label} <span className="font-normal text-muted">（{list.length}）</span>
-              </h2>
-              {list.length === 0 ? (
-                <p className="text-xs text-muted">預設無項目，可用「＋ 新增」自訂</p>
-              ) : (
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="text-left text-muted">
-                      <th className="py-1 font-normal">名稱</th>
-                      <th className="py-1 font-normal">菜市場</th>
-                      <th className="py-1 font-normal">好市多</th>
-                      <th className="py-1 font-normal">比較</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.map((s) => (
-                      <tr key={s.name} className="border-t border-line">
-                        <td className="py-1.5">{s.name}</td>
-                        <td className="py-1.5">
-                          {s.defaultPriceMode === 'perUnit' ? `元／${unitText(s.defaultUnit)}` : unitText(s.defaultUnit)}
-                          {s.defaultPackSize && (
-                            <span className="text-muted">（{s.defaultPackSize.value}
-                              {unitText(s.defaultPackSize.unit)}）</span>
-                          )}
-                        </td>
-                        <td className="py-1.5">
-                          {s.category === 'meat' ? `元／${unitText(s.costcoDefaultUnit)}` : unitText(s.costcoDefaultUnit)}
-                        </td>
-                        <td className="py-1.5">{compText(s.comparisonUnit)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <p className="mt-1.5 text-[11px] text-muted">＋ 自訂{c.label}</p>
-            </Card>
-          );
-        })}
-      </Stack>
+      <section className="mx-4 space-y-2">
+        <input
+          type="search"
+          placeholder="🔍 搜尋食材"
+          aria-label="搜尋食材"
+          className={`${inputBase} border-line`}
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+          <Chip active={category === ''} onClick={() => setCategory('')}>
+            全部
+          </Chip>
+          <Chip active={category === 'fav'} onClick={() => setCategory('fav')}>
+            ⭐ 常買
+          </Chip>
+          {CATEGORIES.map((c) => (
+            <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>
+              {c.emoji} {c.label}
+            </Chip>
+          ))}
+        </div>
+        {inactiveCount > 0 && (
+          <label className="flex items-center gap-2 px-1 text-sm text-muted">
+            <input type="checkbox" className="h-4 w-4 accent-leaf" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+            顯示已停用（{inactiveCount}）
+          </label>
+        )}
+      </section>
+
+      <ul className="mx-4 mt-2 overflow-hidden rounded-2xl border border-line bg-paper">
+        {list.map((i) => (
+          <IngredientRow key={i.id} ing={i} />
+        ))}
+        {all && list.length === 0 && <li className="p-6 text-center text-sm text-muted">沒有符合的食材</li>}
+      </ul>
+      <p className="mt-3 px-5 text-xs text-muted">點 ☆ 設為常買食材，記帳時會排在最上面。</p>
     </>
+  );
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`shrink-0 rounded-full border px-3 py-1.5 text-sm whitespace-nowrap ${active ? 'border-leaf bg-leaf text-white' : 'border-line bg-paper'}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function unitText(i: Ingredient) {
+  const m = i.defaultPriceMode === 'perUnit' ? `元／${unitLabel(i.defaultUnit)}` : unitLabel(i.defaultUnit);
+  const pack = i.defaultPackSize ? `（${i.defaultPackSize.value}${unitLabel(i.defaultPackSize.unit)}）` : '';
+  return `菜市場 ${m}${pack}・好市多 ${unitLabel(i.costcoDefaultUnit)}・比較 ${comparisonLabel(i.comparisonUnit)}`;
+}
+
+function IngredientRow({ ing }: { ing: Ingredient }) {
+  return (
+    <li className={`flex items-center border-b border-line last:border-0 ${ing.isActive ? '' : 'opacity-50'}`}>
+      <button
+        type="button"
+        aria-label={ing.isFavorite ? `取消常買 ${ing.name}` : `設為常買 ${ing.name}`}
+        className={`px-3 py-3 text-lg ${ing.isFavorite ? 'text-amber-500' : 'text-muted/50'}`}
+        onClick={() => void toggleFavorite(ing.id)}
+      >
+        {ing.isFavorite ? '★' : '☆'}
+      </button>
+      <Link to={routes.editIngredient(ing.id)} className="flex min-w-0 flex-1 items-center justify-between py-2.5 pr-4">
+        <div className="min-w-0">
+          <p className="text-sm">
+            {ing.name}
+            {!ing.isActive && <span className="ml-1.5 text-xs text-muted">已停用</span>}
+          </p>
+          <p className="truncate text-[11px] text-muted">{unitText(ing)}</p>
+        </div>
+        <span className="ml-2 text-muted">›</span>
+      </Link>
+    </li>
   );
 }
