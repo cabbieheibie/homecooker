@@ -4,6 +4,7 @@ import { nowIso } from '../domain/date';
 import { SEED_INGREDIENTS, SEED_VERSION } from '../domain/seed';
 import { CATEGORIES } from '../domain/categories';
 import { FormValidationError, validateIngredient } from '../domain/validation';
+import { defaultMarketPriceMode } from '../domain/units';
 import type { CategoryId, Ingredient } from '../domain/types';
 
 /**
@@ -23,6 +24,14 @@ export async function seedIngredients(database: HomeCookingDB = defaultDb): Prom
     const v = (await database.settings.get(SETTING_KEYS.seedVersion))?.value as number | undefined;
     if (v !== undefined && v >= SEED_VERSION) return 0;
     const existing = await database.ingredients.toArray();
+    // v1 → v2：台斤購買的預設食材改為「每台斤單價」（只改使用者沒動過的預設食材）
+    if (v !== undefined && v < 2) {
+      for (const i of existing) {
+        if (i.isBuiltIn && i.createdAt === i.updatedAt && i.defaultPriceMode === 'lineTotal' && defaultMarketPriceMode(i.defaultUnit) === 'perUnit') {
+          await database.ingredients.update(i.id, { defaultPriceMode: 'perUnit' });
+        }
+      }
+    }
     const have = new Set(existing.map((e) => `${e.category}/${e.name}`));
     const now = nowIso();
     const toAdd: Ingredient[] = SEED_INGREDIENTS.filter((s) => !have.has(`${s.category}/${s.name}`)).map((s) => ({
@@ -75,7 +84,7 @@ export function defaultsForCategory(category: CategoryId): Pick<
   const isWeighed = ['vegetable', 'meat', 'seafood', 'fruit'].includes(category);
   return {
     defaultUnit: isWeighed ? 'jin' : '包',
-    defaultPriceMode: category === 'meat' ? 'perUnit' : 'lineTotal',
+    defaultPriceMode: defaultMarketPriceMode(isWeighed ? 'jin' : '包'),
     costcoDefaultUnit: category === 'meat' ? 'kg' : '包',
     defaultPackSize: null,
     comparisonUnit: isWeighed ? 'perJin' : 'per100g',

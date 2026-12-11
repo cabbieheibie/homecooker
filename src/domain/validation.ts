@@ -45,7 +45,11 @@ function checkRow(row: ItemFormRow, path: string, source: PurchaseFormState['sou
   if (row.name.trim() === '') errors.push({ path: `${path}.name`, message: '請輸入食材名稱' });
 
   const q = parseDecimal(row.quantity);
-  if (q === null || q === 'invalid' || q <= 0) errors.push({ path: `${path}.quantity`, message: '請輸入數量' });
+  // 菜市場「每台斤單價」可以不填重量（攤位只買一樣時由實付回推；否則列入未拆分）
+  const qtyOptional = source === 'market' && row.priceMode === 'perUnit';
+  if (q === 'invalid' || (q !== null && q <= 0) || (q === null && !qtyOptional)) {
+    errors.push({ path: `${path}.quantity`, message: q === 'invalid' ? MSG.number : '請輸入數量' });
+  }
 
   if (row.priceMode === 'lineTotal') {
     if (parseMoney(row.price) === 'invalid') errors.push({ path: `${path}.price`, message: MSG.money });

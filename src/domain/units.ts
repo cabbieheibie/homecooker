@@ -1,4 +1,4 @@
-import type { MeasureUnit, PurchaseUnit, VolumeUnit, WeightUnit } from './types';
+import type { MeasureUnit, PriceMode, PurchaseUnit, VolumeUnit, WeightUnit } from './types';
 import { COUNT_UNITS } from './types';
 
 /** 換算常數（規格 4.1） */
@@ -37,6 +37,14 @@ export function unitKind(unit: PurchaseUnit): UnitKind {
   if (isWeightUnit(unit)) return 'weight';
   if (isVolumeUnit(unit)) return 'volume';
   return 'count';
+}
+
+/**
+ * 菜市場的預設價格填法（使用者決定 2026-12-12）：
+ * 以重量購買（台斤、公斤、公克）→ 一律「每台斤（每單位）單價」；以顆、把、包購買 → 「這項金額」。
+ */
+export function defaultMarketPriceMode(unit: PurchaseUnit): PriceMode {
+  return unitKind(unit) === 'weight' ? 'perUnit' : 'lineTotal';
 }
 
 /** 任一重量單位 → 公克（保留小數，不四捨五入） */

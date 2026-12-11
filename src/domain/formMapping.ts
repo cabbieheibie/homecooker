@@ -1,10 +1,11 @@
 import { computeCostcoTotal, computeLineSubtotal, computeMarketTotal, computeStallTotals, defaultPackFor, parseDecimal, parseMoney, type StallTotals } from './money';
 import { newId } from './id';
-import { unitKind } from './units';
+import { defaultMarketPriceMode, unitKind } from './units';
 import type {
   CategoryId,
   Ingredient,
   ItemFormRow,
+  PriceMode,
   Purchase,
   PurchaseBundle,
   PurchaseFormState,
@@ -31,12 +32,12 @@ export function emptyRow(source: PurchaseSource, defaultWeightUnit: WeightUnit =
     ingredientId: null,
     name: '',
     category: 'other',
-    quantity: '1',
+    quantity: source === 'market' && defaultMarketPriceMode(defaultWeightUnit) === 'perUnit' ? '' : '1',
     unit: source === 'market' ? defaultWeightUnit : '包',
     weightValue: '',
     weightUnit: 'g',
     weightFromDefault: false,
-    priceMode: source === 'market' ? 'lineTotal' : 'perUnit',
+    priceMode: source === 'market' ? defaultMarketPriceMode(defaultWeightUnit) : 'perUnit',
     price: '',
     note: '',
   };
@@ -46,17 +47,18 @@ export function emptyRow(source: PurchaseSource, defaultWeightUnit: WeightUnit =
 export function rowFromIngredient(ing: Ingredient, source: PurchaseSource, base?: ItemFormRow): ItemFormRow {
   const unit = source === 'market' ? ing.defaultUnit : ing.costcoDefaultUnit;
   const pack = defaultPackFor(unit, ing.defaultPackSize);
+  const priceMode = source === 'market' ? ing.defaultPriceMode : 'perUnit';
   return {
     key: base?.key ?? newId(),
     ingredientId: ing.id,
     name: ing.name,
     category: ing.category,
-    quantity: base?.quantity || '1',
+    quantity: base ? base.quantity : defaultQuantity(source, priceMode),
     unit,
     weightValue: pack ? String(pack.value) : '',
     weightUnit: pack ? pack.unit : 'g',
     weightFromDefault: pack !== null,
-    priceMode: source === 'market' ? ing.defaultPriceMode : 'perUnit',
+    priceMode,
     price: base?.price ?? '',
     note: base?.note ?? '',
   };
@@ -72,22 +74,37 @@ export function rowFromCustom(
 ): ItemFormRow {
   const row = emptyRow(source, defaultWeightUnit);
   const weighed = ['vegetable', 'meat', 'seafood', 'fruit'].includes(category);
+  const unit: PurchaseUnit = source === 'costco' ? (category === 'meat' ? 'kg' : '包') : weighed ? defaultWeightUnit : '包';
+  const priceMode = source === 'costco' ? 'perUnit' : defaultMarketPriceMode(unit);
   return {
     ...row,
     key: base?.key ?? row.key,
     name: name.trim(),
     category,
-    quantity: base?.quantity || '1',
-    unit: source === 'costco' ? (category === 'meat' ? 'kg' : '包') : weighed ? defaultWeightUnit : '包',
-    priceMode: source === 'costco' || category === 'meat' ? 'perUnit' : 'lineTotal',
+    quantity: base ? base.quantity : defaultQuantity(source, priceMode),
+    unit,
+    priceMode,
     price: base?.price ?? '',
     note: base?.note ?? '',
   };
 }
 
-/** 改購買單位：自動規格只在仍是預設時更新；手動填過的規格保留 */
-export function changeRowUnit(row: ItemFormRow, unit: PurchaseUnit, ing: Ingredient | undefined): ItemFormRow {
+/** 菜市場「每台斤單價」的列，數量預設空白（秤重後再填，或由實付回推）；其他預設 1 */
+export function defaultQuantity(source: PurchaseSource, priceMode: PriceMode): string {
+  return source === 'market' && priceMode === 'perUnit' ? '' : '1';
+}
+
+/**
+ * 改購買單位：
+ * - 菜市場、還沒填價格時，價格填法跟著單位走（台斤 → 每台斤單價；顆、把 → 這項金額）。
+ * - 自動規格只在仍是預設時更新；手動填過的規格保留。
+ */
+export function changeRowUnit(row: ItemFormRow, unit: PurchaseUnit, ing: Ingredient | undefined, source: PurchaseSource = 'market'): ItemFormRow {
   const next = { ...row, unit };
+  if (source === 'market' && row.price.trim() === '') {
+    next.priceMode = defaultMarketPriceMode(unit);
+    if (next.priceMode === 'lineTotal' && next.quantity === '') next.quantity = '1';
+  }
   if (row.weightFromDefault || row.weightValue === '') {
     const pack = defaultPackFor(unit, ing?.defaultPackSize ?? null);
     next.weightValue = pack ? String(pack.value) : '';
@@ -135,11 +152,36 @@ export function isBlankStall(s: StallFormBlock): boolean {
   return s.name.trim() === '' && s.paidAmount.trim() === '' && s.items.every(isBlankRow);
 }
 
+/** 回推結果：重量＝實付 ÷ 單價 */
+export interface BackCalc {
+  rowKey: string;
+  quantity: number;
+  subtotal: number;
+}
+
+/**
+ * 由實付回推重量（使用者規則 2026-12-12）
+ * 條件：攤位「只有一項」食材、該項填了單價（每台斤單價）、沒填數量，且攤位有實付金額。
+ * 例：香蕉 27 元／台斤、實付 50 → 約 1.85 台斤。
+ * 攤位有兩項以上時，實付可能包含其他沒填價格的東西（未拆分），不回推。
+ */
+export function stallBackCalc(block: StallFormBlock): BackCalc | null {
+  const rows = block.items.filter((r) => !isBlankRow(r));
+  if (rows.length !== 1) return null;
+  const row = rows[0]!;
+  if (row.priceMode !== 'perUnit' || parseDecimal(row.quantity) !== null) return null;
+  const price = parseDecimal(row.price);
+  const paid = parseMoney(block.paidAmount);
+  if (typeof price !== 'number' || price <= 0 || typeof paid !== 'number' || paid <= 0) return null;
+  return { rowKey: row.key, quantity: paid / price, subtotal: paid };
+}
+
 export function stallFormTotals(block: StallFormBlock): StallTotals {
   const rows = block.items.filter((r) => !isBlankRow(r));
   const paid = parseMoney(block.paidAmount);
+  const bc = stallBackCalc(block);
   return computeStallTotals(
-    rows.map(rowSubtotal),
+    rows.map((r) => (bc && bc.rowKey === r.key ? bc.subtotal : rowSubtotal(r))),
     typeof paid === 'number' ? paid : null,
   );
 }
@@ -154,8 +196,15 @@ export function formTotal(form: PurchaseFormState): number {
 
 // ───────────── 表單 ⇄ 資料庫 ─────────────
 
-export function rowToItem(row: ItemFormRow, purchaseId: string, stallId: string | null, sortOrder: number): PurchaseItem {
-  const quantity = parseDecimal(row.quantity);
+export function rowToItem(
+  row: ItemFormRow,
+  purchaseId: string,
+  stallId: string | null,
+  sortOrder: number,
+  backCalc?: BackCalc | null,
+): PurchaseItem {
+  const estimated = !!backCalc && backCalc.rowKey === row.key;
+  const quantity = estimated ? backCalc!.quantity : parseDecimal(row.quantity);
   const pack = parseDecimal(row.weightValue);
   const hasPack = unitKind(row.unit) === 'count' && typeof pack === 'number' && pack > 0;
   const unitPrice = row.priceMode === 'perUnit' ? parseDecimal(row.price) : null;
@@ -172,7 +221,8 @@ export function rowToItem(row: ItemFormRow, purchaseId: string, stallId: string 
     weightUnit: hasPack ? row.weightUnit : null,
     priceMode: row.priceMode,
     unitPrice: typeof unitPrice === 'number' ? unitPrice : null,
-    subtotal: rowSubtotal(row),
+    subtotal: estimated ? backCalc!.subtotal : rowSubtotal(row),
+    ...(estimated ? { quantityEstimated: true } : {}),
     note: row.note.trim(),
     sortOrder,
   };
@@ -204,7 +254,8 @@ export function formToBundle(
           note: block.note.trim(),
           sortOrder: si,
         });
-        rows.forEach((r, i) => items.push(rowToItem(r, purchaseId, block.key, i)));
+        const bc = stallBackCalc(block);
+        rows.forEach((r, i) => items.push(rowToItem(r, purchaseId, block.key, i, bc)));
       });
   } else {
     form.items.filter((r) => !isBlankRow(r)).forEach((r, i) => items.push(rowToItem(r, purchaseId, null, i)));
@@ -237,7 +288,8 @@ function itemToRow(it: PurchaseItem): ItemFormRow {
     ingredientId: it.ingredientId,
     name: it.itemNameSnapshot,
     category: it.categorySnapshot,
-    quantity: String(it.quantity),
+    // 回推的數量、沒填的數量（存成 0）→ 表單保持空白
+    quantity: it.quantityEstimated || it.quantity <= 0 ? '' : String(it.quantity),
     unit: it.unit,
     weightValue: numStr(it.weightValue),
     weightUnit: it.weightUnit ?? 'g',

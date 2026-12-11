@@ -138,10 +138,11 @@ export function priceSummary(prices: ItemPriceResult | null, source: 'market' | 
   if (!prices) return [];
   const out: string[] = [];
   if (prices.weight) {
-    const main = source === 'costco' ? `${formatUnitPrice(prices.weight.perKg)} 元／公斤` : `${formatUnitPrice(prices.weight.perJin)} 元／台斤`;
-    out.push(main, `${formatUnitPrice(prices.weight.per100g)} 元／100g`);
+    // 菜市場只看「元／台斤」；好市多標籤是每公斤，另附每 100g 方便比較
+    if (source === 'costco') out.push(`${formatUnitPrice(prices.weight.perKg)} 元／公斤`, `${formatUnitPrice(prices.weight.per100g)} 元／100g`);
+    else out.push(`${formatUnitPrice(prices.weight.perJin)} 元／台斤`);
   }
-  if (prices.volume) out.push(`${formatUnitPrice(prices.volume.perL)} 元／L`, `${formatUnitPrice(prices.volume.per100ml)} 元／100ml`);
+  if (prices.volume) out.push(`${formatUnitPrice(prices.volume.perL)} 元／L`, ...(source === 'costco' ? [`${formatUnitPrice(prices.volume.per100ml)} 元／100ml`] : []));
   for (const c of prices.counts) out.push(`${formatUnitPrice(c.price)} 元／${unitLabel(c.unit)}`);
   return out.slice(0, 3);
 }

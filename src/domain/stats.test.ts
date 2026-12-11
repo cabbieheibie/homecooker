@@ -12,7 +12,7 @@ import {
 import type { ItemFormRow, PurchaseBundle } from './types';
 
 const NOW = '2026-12-12T00:00:00Z';
-const row = (r: Partial<ItemFormRow>): ItemFormRow => ({ ...emptyRow('market'), ...r });
+const row = (r: Partial<ItemFormRow>): ItemFormRow => ({ ...emptyRow('market'), priceMode: 'lineTotal', quantity: '1', ...r });
 
 function market(date: string, paid: string, items: Partial<ItemFormRow>[]): PurchaseBundle {
   const f = emptyForm('market', date);

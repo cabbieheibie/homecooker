@@ -39,7 +39,7 @@ git push -u origin main
 
 1. repo 頁面 → **Settings** → 左側 **Pages**
 2. **Build and deployment → Source** 選 **GitHub Actions**
-3. 到 **Actions** 分頁，會看到「部署到 GitHub Pages」正在執行（會先跑 155 項測試，再打包）
+3. 到 **Actions** 分頁，會看到「部署到 GitHub Pages」正在執行（會先跑 165 項測試，再打包）
 4. 約 1～2 分鐘變綠色勾勾 ✅ 就完成了；點進去可以看到網址
 
 如果 Actions 沒有自動執行：Actions 分頁 → 左側「部署到 GitHub Pages」→ **Run workflow**。

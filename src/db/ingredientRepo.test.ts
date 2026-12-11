@@ -59,3 +59,24 @@ describe('食材管理', () => {
     expect(validateIngredient({ name: ' ', category: 'other' }, []).errors[0]?.message).toBe('請輸入食材名稱');
   });
 });
+
+describe('預設食材升級 v1 → v2', () => {
+  it('沒改過的台斤預設食材改成每台斤單價；使用者改過的不動', async () => {
+    const x = new HomeCookingDB(`t-mig-${n++}`);
+    const t = '2026-12-01T00:00:00.000Z';
+    const base = { isActive: true, isFavorite: false, isBuiltIn: true, note: '', sortOrder: 0, costcoDefaultUnit: '包', defaultPackSize: null, comparisonUnit: 'perJin' as const };
+    await x.ingredients.bulkAdd([
+      { ...base, id: 'a', name: '高麗菜', category: 'vegetable', defaultUnit: 'jin', defaultPriceMode: 'lineTotal', createdAt: t, updatedAt: t },
+      { ...base, id: 'b', name: '菠菜', category: 'vegetable', defaultUnit: 'jin', defaultPriceMode: 'lineTotal', createdAt: t, updatedAt: '2026-12-05T00:00:00.000Z' },
+      { ...base, id: 'c', name: '雞蛋', category: 'egg', defaultUnit: '顆', defaultPriceMode: 'lineTotal', createdAt: t, updatedAt: t },
+    ]);
+    await x.settings.put({ key: 'seedVersion', value: 1 });
+    await seedIngredients(x);
+    expect((await x.ingredients.get('a'))?.defaultPriceMode).toBe('perUnit');
+    expect((await x.ingredients.get('b'))?.defaultPriceMode).toBe('lineTotal');
+    expect((await x.ingredients.get('c'))?.defaultPriceMode).toBe('lineTotal');
+    expect(await x.ingredients.count()).toBe(57); // 補上其他缺少的
+    x.close();
+    await x.delete();
+  });
+});

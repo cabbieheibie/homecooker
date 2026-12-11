@@ -14,11 +14,14 @@ describe('預設食材資料（已定案）', () => {
     const ids = new Set(CATEGORIES.map((c) => c.id));
     for (const s of SEED_INGREDIENTS) expect(ids.has(s.category)).toBe(true);
   });
-  it('蔬菜：菜市場預設台斤、直接填金額', () => {
+  it('蔬菜：菜市場預設台斤、每台斤單價', () => {
     for (const s of SEED_INGREDIENTS.filter((x) => x.category === 'vegetable')) {
       expect(s.defaultUnit).toBe('jin');
-      expect(s.defaultPriceMode).toBe('lineTotal');
+      expect(s.defaultPriceMode).toBe('perUnit');
     }
+  });
+  it('所有台斤購買的食材都預設每台斤單價；顆、包、盒則填這項金額', () => {
+    for (const s of SEED_INGREDIENTS) expect(s.defaultPriceMode).toBe(s.defaultUnit === 'jin' ? 'perUnit' : 'lineTotal');
   });
   it('肉類：菜市場台斤＋單價計價；好市多公斤', () => {
     const meat = SEED_INGREDIENTS.filter((x) => x.category === 'meat');

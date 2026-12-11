@@ -12,6 +12,9 @@ import { addIngredientQuick } from '../../db/ingredientRepo';
 import {
   changeRowUnit,
   rowToItem,
+  stallBackCalc,
+  defaultQuantity,
+  type BackCalc,
   emptyStall,
   formTotal,
   rowFromCustom,
@@ -21,7 +24,7 @@ import {
 } from '../../domain/formMapping';
 import { formatMoney } from '../../domain/money';
 import { computeItemPrices, priceSummary } from '../../domain/pricing';
-import { unitKind, unitLabel } from '../../domain/units';
+import { formatNumber, unitKind, unitLabel } from '../../domain/units';
 import { routes } from '../../app/routes';
 import type { Ingredient, ItemFormRow, PurchaseSource, StallFormBlock } from '../../domain/types';
 
@@ -236,6 +239,8 @@ function StallCard({
   onDelete: () => void;
 }) {
   const t = stallFormTotals(stall);
+  const bc = stallBackCalc(stall);
+  const filled = stall.items.filter((r) => r.name.trim() !== '' || r.price.trim() !== '').length;
   const path = `stalls.${index}`;
   return (
     <section className="mx-4 rounded-2xl border border-line bg-paper p-3" aria-label={`攤位 ${index + 1}`}>
@@ -263,6 +268,9 @@ function StallCard({
             path={`${path}.items.${ri}`}
             errors={errors}
             ingredient={r.ingredientId ? ingredientById.get(r.ingredientId) : undefined}
+            backCalc={bc && bc.rowKey === r.key ? bc : null}
+            aloneInStall={filled <= 1}
+            hasPaid={stall.paidAmount.trim() !== ''}
             onChange={onRowChange}
             onRemove={() => onRowRemove(r.key)}
             onPick={() => onPick(r.key)}
@@ -325,6 +333,8 @@ function AddItemButton({ label, onClick }: { label: string; onClick: () => void 
 
 /** 即時單價：「215 元／公斤・21.5 元／100g」 */
 function UnitPriceHint({ row, source }: { row: ItemFormRow; source: PurchaseSource }) {
+  // 菜市場填「每台斤單價」時，單價就是自己輸入的數字，不再重複顯示
+  if (source === 'market' && row.priceMode === 'perUnit' && unitKind(row.unit) !== 'count') return null;
   const parts = priceSummary(computeItemPrices(rowToItem(row, '', null, 0)), source);
   // 只有「元／把」這種跟輸入一模一樣的資訊就不重複顯示
   if (parts.length === 0 || (parts.length === 1 && row.priceMode === 'perUnit')) return null;
@@ -341,6 +351,9 @@ function ItemRow({
   path,
   errors,
   ingredient,
+  backCalc = null,
+  aloneInStall = false,
+  hasPaid = false,
   onChange,
   onRemove,
   onPick,
@@ -350,6 +363,9 @@ function ItemRow({
   path: string;
   errors: Errors;
   ingredient: Ingredient | undefined;
+  backCalc?: BackCalc | null;
+  aloneInStall?: boolean;
+  hasPaid?: boolean;
   onChange: (r: ItemFormRow) => void;
   onRemove: () => void;
   onPick: () => void;
@@ -358,6 +374,7 @@ function ItemRow({
   const isCount = unitKind(row.unit) === 'count';
   const sub = rowSubtotal(row);
   const perUnit = row.priceMode === 'perUnit';
+  const qtyOptional = source === 'market' && perUnit;
   const err = (f: string) => errors[`${path}.${f}`];
 
   return (
@@ -388,6 +405,7 @@ function ItemRow({
       <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
         <NumberInput
           aria-label="數量"
+          placeholder={qtyOptional ? (unitKind(row.unit) === 'count' ? '數量（可空白）' : '重量（可空白）') : '數量'}
           value={row.quantity}
           error={err('quantity')}
           onChange={(v) => onChange({ ...row, quantity: v })}
@@ -395,7 +413,7 @@ function ItemRow({
         <UnitSelector
           value={row.unit}
           className="w-[5.5rem]"
-          onChange={(u) => onChange(changeRowUnit(row, u, ingredient))}
+          onChange={(u) => onChange(changeRowUnit(row, u, ingredient, source))}
         />
       </div>
 
@@ -430,7 +448,9 @@ function ItemRow({
             size="sm"
             ariaLabel="價格填法"
             value={row.priceMode}
-            onChange={(m) => onChange({ ...row, priceMode: m, price: '' })}
+            onChange={(m) =>
+              onChange({ ...row, priceMode: m, price: '', quantity: row.quantity === '' || row.quantity === '1' ? defaultQuantity(source, m) : row.quantity })
+            }
             options={[
               { value: 'lineTotal', label: '這項金額' },
               { value: 'perUnit', label: `每${unitLabel(row.unit)}單價` },
@@ -457,7 +477,12 @@ function ItemRow({
             />
           )}
           <div className="flex h-11 min-w-[4.5rem] flex-col items-end justify-center">
-            {perUnit && sub !== null ? (
+            {backCalc ? (
+              <>
+                <span className="text-[10px] text-muted">小計</span>
+                <span className="tabular text-sm font-semibold">{formatMoney(backCalc.subtotal)}</span>
+              </>
+            ) : perUnit && sub !== null ? (
               <>
                 <span className="text-[10px] text-muted">小計</span>
                 <span className="tabular text-sm font-semibold" data-testid="row-subtotal">
@@ -471,6 +496,18 @@ function ItemRow({
         </div>
       </div>
 
+      {backCalc && (
+        <p className="mt-1.5 rounded-lg bg-leaf-soft px-2.5 py-1.5 text-xs text-leaf-dark" data-testid="back-calc">
+          ⚖️ 由實付回推：約 <b>{backCalc.quantity.toFixed(2)}</b> {unitLabel(row.unit)}（{formatMoney(backCalc.subtotal)} ÷ {formatNumber(Number(row.price))}）
+        </p>
+      )}
+      {qtyOptional && !backCalc && row.quantity.trim() === '' && row.price.trim() !== '' && !(aloneInStall && hasPaid) && (
+        <p className="mt-1.5 text-[11px] text-muted" data-testid="qty-hint">
+          {aloneInStall
+            ? `填這攤的實付金額，就會自動回推${unitKind(row.unit) === 'count' ? '數量' : '重量'}`
+            : `沒填${unitKind(row.unit) === 'count' ? '數量' : '重量'}：這項金額列入未拆分`}
+        </p>
+      )}
       <UnitPriceHint row={row} source={source} />
 
       {showNote && (

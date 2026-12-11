@@ -91,7 +91,7 @@ describe('比較基準', () => {
     expect(suggestComparison('把')).toBe('per:把');
   });
   it('priceSummary：雞腿 2 公斤 430 元', () => {
-    expect(priceSummary(computeItemPrices(it_(2, 'kg', 430)))).toEqual(['129 元／台斤', '21.5 元／100g']);
+    expect(priceSummary(computeItemPrices(it_(2, 'kg', 430)))).toEqual(['129 元／台斤']); // 菜市場只顯示元／台斤
     expect(priceSummary(computeItemPrices(it_(2, 'kg', 430)), 'costco')).toEqual(['215 元／公斤', '21.5 元／100g']);
   });
 });

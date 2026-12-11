@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { deletePurchase, getPurchaseBundle } from '../../db/purchaseRepo';
 import { computeStallTotals, formatMoney } from '../../domain/money';
 import { computeItemPrices, priceSummary } from '../../domain/pricing';
+import { unitKind } from '../../domain/units';
 import { PageHeader } from '../../components/ui';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { showToast } from '../../components/Toast';
@@ -112,6 +113,12 @@ export function PurchaseDetailPage() {
   );
 }
 
+/** 菜市場填「每台斤單價」的項目，單價就是自己填的，不重複顯示 */
+function showPriceHint(it: PurchaseItem, source: 'market' | 'costco') {
+  if (source === 'market' && it.priceMode === 'perUnit' && unitKind(it.unit) !== 'count') return false;
+  return priceSummary(computeItemPrices(it), source).length > 0;
+}
+
 function ItemList({ items, source }: { items: PurchaseItem[]; source: 'market' | 'costco' }) {
   if (items.length === 0) return <p className="mt-2 text-xs text-muted">（沒有記錄食材明細）</p>;
   return (
@@ -121,9 +128,7 @@ function ItemList({ items, source }: { items: PurchaseItem[]; source: 'market' |
           <div className="min-w-0">
             <p className="text-sm">{it.itemNameSnapshot}</p>
             <p className="text-xs text-muted">{describeQuantity(it)}</p>
-            {priceSummary(computeItemPrices(it), source).length > 0 && (
-              <p className="text-[11px] text-leaf-dark">{priceSummary(computeItemPrices(it), source).join('・')}</p>
-            )}
+            {showPriceHint(it, source) && <p className="text-[11px] text-leaf-dark">{priceSummary(computeItemPrices(it), source).join('・')}</p>}
             {it.note && <p className="text-xs text-muted">📝 {it.note}</p>}
           </div>
           <span className={`tabular shrink-0 text-sm ${it.subtotal === null ? 'text-muted' : ''}`}>{itemAmount(it)}</span>

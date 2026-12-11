@@ -7,6 +7,8 @@ import {
   formToBundle,
   formTotal,
   rowFromIngredient,
+  stallBackCalc,
+  stallFormTotals,
 } from './formMapping';
 import { validatePurchaseForm } from './validation';
 import type { Ingredient, ItemFormRow, PurchaseFormState } from './types';
@@ -31,11 +33,11 @@ function ing(partial: Partial<Ingredient> & Pick<Ingredient, 'name' | 'category'
     ...partial,
   };
 }
-const cabbage = ing({ name: '高麗菜', category: 'vegetable' });
+const cabbage = ing({ name: '高麗菜', category: 'vegetable', defaultPriceMode: 'perUnit' });
 const pork = ing({ name: '豬里肌', category: 'meat', defaultPriceMode: 'perUnit', costcoDefaultUnit: 'kg' });
 const enoki = ing({ name: '金針菇', category: 'mushroom', defaultUnit: '包', defaultPackSize: { value: 200, unit: 'g' } });
 
-const row = (r: Partial<ItemFormRow>): ItemFormRow => ({ ...emptyRow('market'), ...r });
+const row = (r: Partial<ItemFormRow>): ItemFormRow => ({ ...emptyRow('market'), priceMode: 'lineTotal', quantity: '1', ...r });
 
 describe('建立表單', () => {
   it('emptyForm(market) → 日期今天、1 個空攤位', () => {
@@ -44,9 +46,16 @@ describe('建立表單', () => {
     expect(f.stalls).toHaveLength(1);
     expect(emptyRow('market').unit).toBe('jin');
   });
-  it('選蔬菜 → 單位台斤、直接填金額；選肉類 → 單位台斤、填每台斤單價', () => {
-    expect(rowFromIngredient(cabbage, 'market')).toMatchObject({ unit: 'jin', priceMode: 'lineTotal' });
-    expect(rowFromIngredient(pork, 'market')).toMatchObject({ unit: 'jin', priceMode: 'perUnit' });
+  it('台斤購買一律預設「每台斤單價」，數量空白（可秤重或回推）', () => {
+    expect(rowFromIngredient(cabbage, 'market')).toMatchObject({ unit: 'jin', priceMode: 'perUnit', quantity: '' });
+    expect(rowFromIngredient(pork, 'market')).toMatchObject({ unit: 'jin', priceMode: 'perUnit', quantity: '' });
+    expect(emptyRow('market')).toMatchObject({ unit: 'jin', priceMode: 'perUnit', quantity: '' });
+  });
+  it('還沒填價格時改單位：台斤 → 每台斤單價；顆 → 這項金額（數量補 1）', () => {
+    const r = rowFromIngredient(cabbage, 'market');
+    expect(changeRowUnit(r, '顆', cabbage)).toMatchObject({ priceMode: 'lineTotal', quantity: '1' });
+    expect(changeRowUnit(changeRowUnit(r, '顆', cabbage), 'jin', cabbage).priceMode).toBe('perUnit');
+    expect(changeRowUnit({ ...r, price: '45' }, '顆', cabbage).priceMode).toBe('perUnit'); // 已填價格不改
   });
   it('好市多選肉類 → 單位公斤、填每公斤單價', () => {
     expect(rowFromIngredient(pork, 'costco')).toMatchObject({ unit: 'kg', priceMode: 'perUnit', weightValue: '' });
@@ -129,6 +138,57 @@ describe('formToBundle / bundleToForm', () => {
   it('名稱快照：明細保存當時的名稱與分類', () => {
     const b = formToBundle(marketForm(), null, NOW);
     expect(b.items[0]).toMatchObject({ itemNameSnapshot: '高麗菜', categorySnapshot: 'vegetable' });
+  });
+});
+
+describe('由實付回推重量（攤位只買一樣）', () => {
+  const banana = () => row({ key: 'b', name: '香蕉', category: 'fruit', unit: 'jin', priceMode: 'perUnit', quantity: '', price: '27' });
+  const stallWith = (paid: string, items: ItemFormRow[]): PurchaseFormState => {
+    const f = emptyForm('market', '2026-12-12');
+    f.stalls[0] = { ...f.stalls[0]!, paidAmount: paid, items };
+    return f;
+  };
+  it('香蕉 27 元／台斤、實付 50 → 約 1.85 台斤，小計 50，沒有未拆分', () => {
+    const f = stallWith('50', [banana()]);
+    expect(stallBackCalc(f.stalls[0]!)?.quantity).toBeCloseTo(1.85185, 4);
+    expect(stallFormTotals(f.stalls[0]!)).toMatchObject({ knownSum: 50, difference: 0, effectiveTotal: 50 });
+    const b = formToBundle(f, null, NOW);
+    expect(b.items[0]).toMatchObject({ subtotal: 50, unitPrice: 27, quantityEstimated: true });
+    expect(b.items[0]!.quantity).toBeCloseTo(1.85185, 4);
+    expect(validatePurchaseForm(f).ok).toBe(true);
+  });
+  it('回推後的價格追蹤＝原本的單價 27 元／台斤', () => {
+    const it = formToBundle(stallWith('50', [banana()]), null, NOW).items[0]!;
+    expect(it.subtotal! / it.quantity).toBeCloseTo(27);
+  });
+  it('攤位有兩項（有未拆分）→ 不回推，香蕉金額未知', () => {
+    const f = stallWith('80', [banana(), row({ name: '芭樂' })]);
+    expect(stallBackCalc(f.stalls[0]!)).toBeNull();
+    expect(stallFormTotals(f.stalls[0]!)).toMatchObject({ knownSum: 0, difference: 80 });
+    expect(validatePurchaseForm(f).ok).toBe(true); // 每台斤單價可以不填重量
+  });
+  it('有填重量 → 用重量計算，不回推', () => {
+    const f = stallWith('50', [{ ...banana(), quantity: '1.8' }]);
+    expect(stallBackCalc(f.stalls[0]!)).toBeNull();
+    expect(stallFormTotals(f.stalls[0]!)).toMatchObject({ knownSum: 49, difference: 1 });
+  });
+  it('沒填實付 → 無法回推，要求金額', () => {
+    const f = stallWith('', [banana()]);
+    expect(stallBackCalc(f.stalls[0]!)).toBeNull();
+    expect(validatePurchaseForm(f).errors.map((e) => e.path)).toContain('stalls.0.paidAmount');
+  });
+  it('沒填重量的項目，編輯時仍是空白（不會變成 0 而無法儲存）', () => {
+    const b1 = formToBundle(stallWith('80', [banana(), row({ name: '芭樂', priceMode: 'perUnit', quantity: '', price: '35' })]), { purchaseId: 'p', createdAt: NOW }, NOW);
+    const form = bundleToForm(b1);
+    expect(form.stalls[0]!.items.map((r) => r.quantity)).toEqual(['', '']);
+    expect(validatePurchaseForm(form).ok).toBe(true);
+    expect(formToBundle(form, { purchaseId: 'p', createdAt: NOW }, NOW)).toEqual(b1);
+  });
+  it('編輯回推過的紀錄 → 數量保持空白，再存一次結果相同', () => {
+    const b1 = formToBundle(stallWith('50', [banana()]), { purchaseId: 'p', createdAt: NOW }, NOW);
+    const form = bundleToForm(b1);
+    expect(form.stalls[0]!.items[0]!.quantity).toBe('');
+    expect(formToBundle(form, { purchaseId: 'p', createdAt: NOW }, NOW)).toEqual(b1);
   });
 });
 

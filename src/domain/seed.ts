@@ -1,3 +1,4 @@
+import { defaultMarketPriceMode } from './units';
 import type { CategoryId, ComparisonUnit, PackSize, PriceMode, PurchaseUnit } from './types';
 
 /**
@@ -7,6 +8,7 @@ import type { CategoryId, ComparisonUnit, PackSize, PriceMode, PurchaseUnit } fr
  * 1. 蔬菜：菜市場預設 1 台斤，可在每一列切換成顆、把、條…
  * 2. 菇類：以「包」購買，每包可填幾克；金針菇預設 1 包 ＝ 200 g。
  * 3. 菜市場肉類：以台斤購買，填「每台斤單價」，總額自動計算（perUnit）。
+ *    v2：所有以台斤購買的食材（蔬菜、水果、海鮮、地瓜…）都預設「每台斤單價」。
  * 4. 好市多肉類：以公斤購買，填「每公斤單價」，例如 215 元/公斤 × 2 公斤 ＝ 430 元。
  *
  * 其他
@@ -16,7 +18,7 @@ import type { CategoryId, ComparisonUnit, PackSize, PriceMode, PurchaseUnit } fr
  *
  * 升級預設清單時調高 SEED_VERSION，只補上缺少的項目，不覆蓋使用者修改過的資料。
  */
-export const SEED_VERSION = 1;
+export const SEED_VERSION = 2;
 
 export interface SeedIngredient {
   name: string;
@@ -94,7 +96,7 @@ export const SEED_INGREDIENTS: SeedIngredient[] = (Object.keys(RAW) as CategoryI
     name,
     category,
     defaultUnit,
-    defaultPriceMode: category === 'meat' ? 'perUnit' : 'lineTotal',
+    defaultPriceMode: defaultMarketPriceMode(defaultUnit),
     costcoDefaultUnit: costcoUnit(category, defaultUnit),
     defaultPackSize: packSize ?? null,
     comparisonUnit,

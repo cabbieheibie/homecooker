@@ -135,6 +135,11 @@ export interface PurchaseItem {
    * lineTotal：使用者輸入；菜市場未知價格時為 null。
    */
   subtotal: number | null;
+  /**
+   * 數量是「由實付回推」的估計值（攤位只買一樣、填了單價沒填重量時：重量＝實付 ÷ 單價）。
+   * 舊資料沒有此欄位＝false。
+   */
+  quantityEstimated?: boolean;
   note: string;
   sortOrder: number;
 }

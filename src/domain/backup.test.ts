@@ -7,7 +7,7 @@ import { seedIngredients, setIngredientActive } from '../db/ingredientRepo';
 import { emptyForm, emptyRow } from './formMapping';
 import type { Ingredient, ItemFormRow } from './types';
 
-const row = (r: Partial<ItemFormRow>): ItemFormRow => ({ ...emptyRow('market'), ...r });
+const row = (r: Partial<ItemFormRow>): ItemFormRow => ({ ...emptyRow('market'), priceMode: 'lineTotal', quantity: '1', ...r });
 const T = (s: string) => `2026-12-${s}T00:00:00.000Z`;
 
 let d: HomeCookingDB;

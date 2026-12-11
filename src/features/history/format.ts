@@ -1,5 +1,5 @@
 import { formatMoney } from '../../domain/money';
-import { formatNumber, formatQuantity, unitLabel } from '../../domain/units';
+import { formatNumber, formatQuantity, unitKind, unitLabel } from '../../domain/units';
 import { SOURCE_LABEL, type PurchaseBundle, type PurchaseItem } from '../../domain/types';
 
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
@@ -13,7 +13,12 @@ export function formatDateShort(date: string): string {
 
 /** 明細說明：「1.5 台斤 × 120 元／台斤」「2 包（每包 200 公克）」 */
 export function describeQuantity(it: PurchaseItem): string {
-  let s = formatQuantity(it.quantity, it.unit);
+  const missing = unitKind(it.unit) === 'count' ? '數量未填' : '重量未填';
+  let s = it.quantityEstimated
+    ? `約 ${it.quantity.toFixed(2)} ${unitLabel(it.unit)}（由實付回推）`
+    : it.quantity > 0
+      ? formatQuantity(it.quantity, it.unit)
+      : missing;
   if (it.weightValue !== null && it.weightUnit) s += `（每${unitLabel(it.unit)} ${formatQuantity(it.weightValue, it.weightUnit)}）`;
   if (it.priceMode === 'perUnit' && it.unitPrice !== null) s += ` × ${formatNumber(it.unitPrice)} 元／${unitLabel(it.unit)}`;
   return s;

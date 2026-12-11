@@ -1,6 +1,6 @@
 import { addMonths } from './date';
 import { computeItemPrices, pickComparisonPrice } from './pricing';
-import { formatQuantity } from './units';
+import { formatQuantity, unitLabel } from './units';
 import type { CategoryId, ComparisonUnit, PurchaseBundle, PurchaseSource } from './types';
 
 /**
@@ -230,7 +230,7 @@ export function buildPriceHistory(
         purchaseId: purchase.id,
         itemId: it.id,
         price,
-        rawText: `${formatQuantity(it.quantity, it.unit)}・NT$${it.subtotal!.toLocaleString('en-US')}`,
+        rawText: `${it.quantityEstimated ? `約 ${it.quantity.toFixed(2)} ${unitLabel(it.unit)}（回推）` : formatQuantity(it.quantity, it.unit)}・NT$${it.subtotal!.toLocaleString('en-US')}`,
       });
     }
   }
