@@ -8,6 +8,7 @@ import { notImplemented } from './notImplemented';
  * 2. 差額（實付 − 已知明細）只列入總額，不分攤給任何食材或分類，不產生虛構價格。
  * 3. 攤位總額與明細金額不重複計算：採買總額只加「攤位有效金額」，不再加明細。
  * 4. 所有金額為新台幣整數。
+ * 5. 每一列可選「直接填金額」或「填單價，自動算小計」（見 types.ts PriceMode）。
  */
 
 /** 菜市場記帳模式（依資料自動判斷，不需使用者切換） */
@@ -47,9 +48,23 @@ export function computeMarketTotal(_stalls: ReadonlyArray<StallTotals>): number 
   return notImplemented('computeMarketTotal', 'Phase 2');
 }
 
-/** 好市多商品小計＝數量 × 單件價格（四捨五入到整數元） */
-export function computeCostcoSubtotal(_quantity: number, _unitPrice: number): number {
-  return notImplemented('computeCostcoSubtotal', 'Phase 2');
+/**
+ * 「單價 × 數量」計價的小計（菜市場、好市多共用），四捨五入到整數元。
+ * 例：1.5 台斤 × 120 元/台斤 ＝ 180；2 公斤 × 215 元/公斤 ＝ 430；2 瓶 × 129 ＝ 258
+ */
+export function computeLineSubtotal(_quantity: number, _unitPrice: number): number {
+  return notImplemented('computeLineSubtotal', 'Phase 2');
+}
+
+/**
+ * 包裝規格自動帶入：食材有預設規格（金針菇 200 g）且購買單位不是重量/容量時，回傳預設規格；
+ * 使用者手動改過規格（weightFromDefault=false）就不再覆蓋。
+ */
+export function defaultPackFor(
+  _unit: string,
+  _ingredientPack: { value: number; unit: string } | null,
+): { value: number; unit: string } | null {
+  return notImplemented('defaultPackFor', 'Phase 2');
 }
 
 /** 好市多購物總額＝所有商品小計加總 */

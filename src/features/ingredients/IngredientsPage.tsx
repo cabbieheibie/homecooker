@@ -34,7 +34,7 @@ export function IngredientsPage() {
           <Bullets items={['每列：名稱、預設單位、比較基準、☆ 常買、停用開關；點選 → 編輯']} />
         </Slot>
         <p className="px-5 text-xs text-muted">
-          以下是 Phase 3 第一次開啟時會寫入的預設食材（共 {SEED_INGREDIENTS.length} 項），請確認單位是否符合你的習慣：
+          以下是 Phase 3 第一次開啟時會寫入的預設食材（共 {SEED_INGREDIENTS.length} 項），「元／台斤」表示填單價、自動算總額；其他填這項金額。
         </p>
         {CATEGORIES.map((c) => {
           const list = SEED_INGREDIENTS.filter((s) => s.category === c.id);
@@ -50,15 +50,25 @@ export function IngredientsPage() {
                   <thead>
                     <tr className="text-left text-muted">
                       <th className="py-1 font-normal">名稱</th>
-                      <th className="py-1 font-normal">預設單位</th>
-                      <th className="py-1 font-normal">比較基準</th>
+                      <th className="py-1 font-normal">菜市場</th>
+                      <th className="py-1 font-normal">好市多</th>
+                      <th className="py-1 font-normal">比較</th>
                     </tr>
                   </thead>
                   <tbody>
                     {list.map((s) => (
                       <tr key={s.name} className="border-t border-line">
                         <td className="py-1.5">{s.name}</td>
-                        <td className="py-1.5">{unitText(s.defaultUnit)}</td>
+                        <td className="py-1.5">
+                          {s.defaultPriceMode === 'perUnit' ? `元／${unitText(s.defaultUnit)}` : unitText(s.defaultUnit)}
+                          {s.defaultPackSize && (
+                            <span className="text-muted">（{s.defaultPackSize.value}
+                              {unitText(s.defaultPackSize.unit)}）</span>
+                          )}
+                        </td>
+                        <td className="py-1.5">
+                          {s.category === 'meat' ? `元／${unitText(s.costcoDefaultUnit)}` : unitText(s.costcoDefaultUnit)}
+                        </td>
                         <td className="py-1.5">{compText(s.comparisonUnit)}</td>
                       </tr>
                     ))}

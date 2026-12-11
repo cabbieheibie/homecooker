@@ -14,6 +14,26 @@ describe('預設食材資料（已定案）', () => {
     const ids = new Set(CATEGORIES.map((c) => c.id));
     for (const s of SEED_INGREDIENTS) expect(ids.has(s.category)).toBe(true);
   });
+  it('蔬菜：菜市場預設台斤、直接填金額', () => {
+    for (const s of SEED_INGREDIENTS.filter((x) => x.category === 'vegetable')) {
+      expect(s.defaultUnit).toBe('jin');
+      expect(s.defaultPriceMode).toBe('lineTotal');
+    }
+  });
+  it('肉類：菜市場台斤＋單價計價；好市多公斤', () => {
+    const meat = SEED_INGREDIENTS.filter((x) => x.category === 'meat');
+    expect(meat).toHaveLength(7);
+    for (const s of meat) {
+      expect(s.defaultUnit).toBe('jin');
+      expect(s.defaultPriceMode).toBe('perUnit');
+      expect(s.costcoDefaultUnit).toBe('kg');
+    }
+  });
+  it('菇類以包購買；金針菇預設 200 g', () => {
+    for (const s of SEED_INGREDIENTS.filter((x) => x.category === 'mushroom')) expect(s.defaultUnit).toBe('包');
+    expect(SEED_INGREDIENTS.find((s) => s.name === '金針菇')?.defaultPackSize).toEqual({ value: 200, unit: 'g' });
+    expect(SEED_INGREDIENTS.find((s) => s.name === '鴻喜菇')?.defaultPackSize).toBeNull();
+  });
   it('11 個分類', () => expect(CATEGORIES).toHaveLength(11));
   it.each(['高麗菜', '山茼蒿', '雪白菇', '牛五花', '鱈魚', '無糖豆漿', '雞蛋', '十穀米', '椪柑', '綜合堅果', '黑胡椒'])(
     '包含 %s',

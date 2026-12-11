@@ -16,9 +16,22 @@ describe('菜市場採買總額 computeMarketTotal（驗收 #4 不重複計算�
   it.todo('總額只加攤位有效金額，不再加明細');
 });
 
-describe('好市多 computeCostcoSubtotal / computeCostcoTotal（驗收 #5）', () => {
-  it.todo('雞胸肉 1 × 399 ＋ 雞蛋 1 × 239 ＋ 無糖豆漿 2 × 129 → 小計 399、239、258，總額 896');
-  it.todo('數量為小數（1.5）時小計四捨五入到整數元');
+describe('單價 × 數量自動計算 computeLineSubtotal', () => {
+  it.todo('菜市場豬肉 1.5 台斤 × 120 元/台斤 → 180');
+  it.todo('菜市場雞胸 0.8 台斤 × 135 元/台斤 → 108（四捨五入到整數元）');
+  it.todo('好市多雞腿 2 公斤 × 215 元/公斤 → 430');
+  it.todo('好市多雞腿 1.83 公斤 × 215 元/公斤 → 393（393.45 四捨五入）');
+  it.todo('菜市場肉攤：豬肉 180（自動）＋ 絞肉 100（直接填）→ 攤位明細加總 280');
+});
+
+describe('好市多總額 computeCostcoTotal（驗收 #5）', () => {
+  it.todo('雞胸肉 1 × 399 ＋ 雞蛋 1 × 239 ＋ 無糖豆漿 2 × 129 ＋ 雞腿 2 kg × 215 → 小計 399、239、258、430，總額 1,326');
+});
+
+describe('包裝規格自動帶入 defaultPackFor', () => {
+  it.todo('金針菇 單位「包」→ 帶入 200 g');
+  it.todo('金針菇 單位改成「台斤」→ 不帶入（數量就是重量）');
+  it.todo('鴻喜菇沒有預設規格 → null，讓使用者自己填幾克');
 });
 
 describe('parseMoney / formatMoney', () => {

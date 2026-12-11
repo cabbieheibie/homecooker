@@ -84,13 +84,31 @@ export interface Stall {
 }
 
 /**
+ * 計價方式
+ * - lineTotal：直接輸入這一項的金額（菜市場「高麗菜 45 元」）。
+ * - perUnit：輸入「每一個購買單位的單價」，小計＝數量 × 單價，自動計算。
+ *   例：菜市場豬肉 1.5 台斤 × 120 元/台斤 ＝ 180 元
+ *       好市多雞腿 2 公斤 × 215 元/公斤 ＝ 430 元
+ *       好市多豆漿 2 瓶 × 129 元/瓶 ＝ 258 元
+ * 好市多一律 perUnit；菜市場依食材預設（肉類 perUnit、其他 lineTotal），每一列都可切換。
+ */
+export type PriceMode = 'lineTotal' | 'perUnit';
+
+/** 包裝規格：每一包（盒、瓶…）的重量、容量或個數，例如 200 g、1,800 ml、30 顆 */
+export interface PackSize {
+  value: number;
+  unit: PurchaseUnit;
+}
+
+/**
  * 採買明細
  *
- * 重量欄位的意義依通路不同（由 pricing.ts 統一處理）：
- * - 菜市場：weightValue/weightUnit ＝「這一行的總重量」（秤上看到的重量），選填。
- *   購買單位本身就是重量時（1 台斤），不需另填。
- * - 好市多：weightValue/weightUnit ＝「每一件的包裝規格」（2,000g、30 顆、1,800ml），必填。
- *   總量 ＝ quantity × weightValue。
+ * 重量欄位（weightValue / weightUnit）＝這一列的「每一件包裝規格」：
+ * - 購買單位本身就是重量或容量（1.5 台斤、2 公斤、500 ml）→ 不需要包裝規格，數量就是重量。
+ * - 購買單位是包、盒、瓶、顆、把… → 可填每一件的規格；總量＝數量 × 規格。
+ *   食材有預設規格時自動帶入（金針菇 1 包 ＝ 200 g），可修改。
+ *   菜市場選填；好市多在購買單位不是重量/容量時必填（才能算每 kg、每 100g）。
+ *   菜市場一把菜秤出 0.3 台斤 → 數量 1 把、規格 0.3 台斤。
  */
 export interface PurchaseItem {
   id: string;
@@ -106,14 +124,15 @@ export interface PurchaseItem {
   quantity: number;
   unit: PurchaseUnit;
   weightValue: number | null;
-  /** 重量/容量單位；好市多的計數包裝（30 顆）也放這裡 */
+  /** 規格單位（g、kg、台斤、ml、L、顆…） */
   weightUnit: PurchaseUnit | null;
-  /** 單件價格（好市多必填；菜市場不使用，為 null） */
+  priceMode: PriceMode;
+  /** perUnit 時的單價（每一個 unit 多少元，可有小數）；lineTotal 時為 null */
   unitPrice: number | null;
   /**
    * 此項金額（整數元）。
-   * 菜市場：有填個別價格才有值，未知為 null。
-   * 好市多：quantity × unitPrice，存檔時自動算。
+   * perUnit：round(數量 × 單價)，存檔時自動算。
+   * lineTotal：使用者輸入；菜市場未知價格時為 null。
    */
   subtotal: number | null;
   note: string;
@@ -125,7 +144,14 @@ export interface Ingredient {
   id: string;
   name: string;
   category: CategoryId;
+  /** 菜市場預設購買單位（蔬菜、肉類＝台斤） */
   defaultUnit: PurchaseUnit;
+  /** 菜市場預設計價方式（肉類＝perUnit：填每台斤單價自動算總額） */
+  defaultPriceMode: PriceMode;
+  /** 好市多預設購買單位（肉類＝公斤，其他多為包、盒、瓶） */
+  costcoDefaultUnit: PurchaseUnit;
+  /** 預設包裝規格（金針菇＝200 g）；沒有則 null，採買時再填 */
+  defaultPackSize: PackSize | null;
   comparisonUnit: ComparisonUnit;
   /** 停用＝不出現在選單，但歷史紀錄保留（不真正刪除） */
   isActive: boolean;
@@ -163,9 +189,13 @@ export interface ItemFormRow {
   category: CategoryId;
   quantity: string;
   unit: PurchaseUnit;
+  /** 包裝規格 */
   weightValue: string;
   weightUnit: PurchaseUnit;
-  /** 菜市場：個別價格；好市多：單件價格 */
+  /** 規格是否由食材預設自動帶入（使用者手動修改後變 false） */
+  weightFromDefault: boolean;
+  priceMode: PriceMode;
+  /** lineTotal：這一項金額；perUnit：每單位單價 */
   price: string;
   note: string;
 }
