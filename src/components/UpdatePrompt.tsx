@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { installUpdate, setApplyUpdate, setRegistration, setUpdatePending } from '../app/pwaUpdate';
 
 /** 有新版本時提示更新；第一次快取完成時告知可離線使用 */
 export function UpdatePrompt() {
@@ -7,7 +8,19 @@ export function UpdatePrompt() {
     needRefresh: [needRefresh, setNeedRefresh],
     offlineReady: [offlineReady, setOfflineReady],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_url, r) {
+      setRegistration(r);
+    },
+  });
+
+  // 讓設定頁的「檢查更新」可以知道狀態、直接套用更新
+  useEffect(() => {
+    setApplyUpdate(() => updateServiceWorker(true));
+  }, [updateServiceWorker]);
+  useEffect(() => {
+    setUpdatePending(needRefresh);
+  }, [needRefresh]);
 
   // 「已可離線使用」只是通知，4 秒後自動消失，避免擋住表單的儲存列
   useEffect(() => {
@@ -36,7 +49,7 @@ export function UpdatePrompt() {
         {needRefresh && (
           <button
             className="rounded-full bg-leaf px-4 py-2 text-sm text-white"
-            onClick={() => void updateServiceWorker(true)}
+            onClick={() => void installUpdate()}
           >
             立即更新
           </button>

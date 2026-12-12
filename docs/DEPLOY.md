@@ -68,6 +68,7 @@ git push -u origin main
 
 改完程式後 `git push`，GitHub 會自動重新部署。
 iPhone 上下次開啟 App 會出現「有新版本可以更新」，按 **立即更新** 即可；資料不受影響。
+也可以到 **設定 → App 版本 → 檢查更新** 手動檢查。
 
 ## 常見問題
 
