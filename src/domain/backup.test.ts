@@ -59,7 +59,7 @@ describe('parseBackup', () => {
   it('合法檔案 → 摘要', async () => {
     await fill(d);
     const r = parseBackup(JSON.stringify(await exportBackup('test', d)), 1);
-    expect(r.ok && r.summary).toMatch(/^2 筆採買、57 項食材，備份於 \d{4}-\d{2}-\d{2}$/);
+    expect(r.ok && r.summary).toMatch(/^2 筆採買、61 項食材，備份於 \d{4}-\d{2}-\d{2}$/);
   });
 });
 
@@ -138,7 +138,7 @@ describe('匯出→匯入往返（驗收 #15）', () => {
     await fill(d);
     const f = await exportBackup('test', d);
     const r = await importBackup(f, 'merge', d);
-    expect(r).toEqual({ inserted: 0, updated: 0, skipped: 59 });
+    expect(r).toEqual({ inserted: 0, updated: 0, skipped: 63 });
     expect(await d.purchases.count()).toBe(2);
     expect(await d.purchaseItems.count()).toBe(3);
   });
@@ -150,7 +150,7 @@ describe('匯出→匯入往返（驗收 #15）', () => {
     await seedIngredients(d2); // 另一支手機有自己的預設食材（id 不同）
     await importBackup(f, 'merge', d2);
     expect(await d2.purchases.count()).toBe(2);
-    expect(await d2.ingredients.count()).toBe(57);
+    expect(await d2.ingredients.count()).toBe(61);
     const cabId = (await d2.ingredients.where('name').equals('高麗菜').first())!.id;
     expect((await d2.purchaseItems.toArray()).some((i) => i.ingredientId === cabId)).toBe(true);
     d2.close();

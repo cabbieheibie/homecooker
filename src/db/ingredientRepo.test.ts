@@ -75,7 +75,7 @@ describe('預設食材升級 v1 → v2', () => {
     expect((await x.ingredients.get('a'))?.defaultPriceMode).toBe('perUnit');
     expect((await x.ingredients.get('b'))?.defaultPriceMode).toBe('lineTotal');
     expect((await x.ingredients.get('c'))?.defaultPriceMode).toBe('lineTotal');
-    expect(await x.ingredients.count()).toBe(57); // 補上其他缺少的
+    expect(await x.ingredients.count()).toBe(61); // 補上其他缺少的
     x.close();
     await x.delete();
   });

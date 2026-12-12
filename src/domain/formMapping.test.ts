@@ -9,6 +9,7 @@ import {
   rowFromIngredient,
   stallBackCalc,
   stallFormTotals,
+  backCalcBlocker,
 } from './formMapping';
 import { validatePurchaseForm } from './validation';
 import type { Ingredient, ItemFormRow, PurchaseFormState } from './types';
@@ -160,6 +161,44 @@ describe('由實付回推重量（攤位只買一樣）', () => {
   it('回推後的價格追蹤＝原本的單價 27 元／台斤', () => {
     const it = formToBundle(stallWith('50', [banana()]), null, NOW).items[0]!;
     expect(it.subtotal! / it.quantity).toBeCloseTo(27);
+  });
+  it('高麗菜 12 元／台斤（沒填重量）＋ 櫛瓜 3 條 10 元、實付 44 → 高麗菜 34 元、約 2.83 台斤', () => {
+    const cab = row({ key: 'c', name: '高麗菜', category: 'vegetable', unit: 'jin', priceMode: 'perUnit', quantity: '', price: '12' });
+    const zuc = row({ key: 'z', name: '櫛瓜', category: 'vegetable', unit: '條', quantity: '3', price: '10' });
+    const f = stallWith('44', [cab, zuc]);
+    const bc = stallBackCalc(f.stalls[0]!)!;
+    expect(bc).toMatchObject({ rowKey: 'c', subtotal: 34, othersSum: 10 });
+    expect(bc.quantity).toBeCloseTo(2.8333, 3);
+    expect(stallFormTotals(f.stalls[0]!)).toMatchObject({ mode: 'itemized', knownSum: 44, difference: 0 });
+    const b = formToBundle(f, null, NOW);
+    expect(b.items.find((i) => i.id === 'c')).toMatchObject({ subtotal: 34, quantityEstimated: true });
+    expect(b.items.find((i) => i.id === 'z')).toMatchObject({ subtotal: 10 });
+    expect(b.items.find((i) => i.id === 'z')?.quantityEstimated).toBeUndefined();
+  });
+  it('其他項目用單價也可以：豬肉 1.5 台斤 × 120 ＋ 絞肉 140 元／台斤（沒填重量）、實付 250 → 絞肉 0.5 台斤', () => {
+    const pork = row({ key: 'p', name: '豬里肌', unit: 'jin', priceMode: 'perUnit', quantity: '1.5', price: '120' });
+    const mince = row({ key: 'm', name: '豬絞肉', unit: 'jin', priceMode: 'perUnit', quantity: '', price: '140' });
+    const bc = stallBackCalc(stallWith('250', [pork, mince]).stalls[0]!)!;
+    expect(bc).toMatchObject({ rowKey: 'm', subtotal: 70, othersSum: 180 });
+    expect(bc.quantity).toBeCloseTo(0.5);
+  });
+  it('兩項都只填單價、沒填重量 → 無法分辨，不回推', () => {
+    const a = row({ name: '高麗菜', unit: 'jin', priceMode: 'perUnit', quantity: '', price: '12' });
+    const b2 = row({ name: '茄子', unit: 'jin', priceMode: 'perUnit', quantity: '', price: '40' });
+    const f = stallWith('100', [a, b2]);
+    expect(stallBackCalc(f.stalls[0]!)).toBeNull();
+    expect(backCalcBlocker(f.stalls[0]!, a.key)).toBe('這攤還有 1 項沒有金額，無法回推重量；這項金額列入未拆分');
+  });
+  it('實付扣掉其他項目沒有剩餘 → 不回推，並說明原因', () => {
+    const cab = row({ key: 'c', name: '高麗菜', unit: 'jin', priceMode: 'perUnit', quantity: '', price: '12' });
+    const zuc = row({ name: '櫛瓜', unit: '條', quantity: '3', price: '50' });
+    const f = stallWith('44', [cab, zuc]);
+    expect(stallBackCalc(f.stalls[0]!)).toBeNull();
+    expect(backCalcBlocker(f.stalls[0]!, 'c')).toBe('實付扣掉其他項目後沒有剩餘金額，無法回推重量');
+  });
+  it('沒填實付 → 提示填實付就能回推', () => {
+    const cab = row({ key: 'c', name: '高麗菜', unit: 'jin', priceMode: 'perUnit', quantity: '', price: '12' });
+    expect(backCalcBlocker(stallWith('', [cab]).stalls[0]!, 'c')).toBe('填這攤的實付金額，就會自動回推重量');
   });
   it('攤位有兩項（有未拆分）→ 不回推，香蕉金額未知', () => {
     const f = stallWith('80', [banana(), row({ name: '芭樂' })]);

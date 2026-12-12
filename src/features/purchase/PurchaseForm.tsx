@@ -13,6 +13,7 @@ import {
   changeRowUnit,
   rowToItem,
   stallBackCalc,
+  backCalcBlocker,
   defaultQuantity,
   type BackCalc,
   emptyStall,
@@ -240,7 +241,6 @@ function StallCard({
 }) {
   const t = stallFormTotals(stall);
   const bc = stallBackCalc(stall);
-  const filled = stall.items.filter((r) => r.name.trim() !== '' || r.price.trim() !== '').length;
   const path = `stalls.${index}`;
   return (
     <section className="mx-4 rounded-2xl border border-line bg-paper p-3" aria-label={`攤位 ${index + 1}`}>
@@ -269,8 +269,7 @@ function StallCard({
             errors={errors}
             ingredient={r.ingredientId ? ingredientById.get(r.ingredientId) : undefined}
             backCalc={bc && bc.rowKey === r.key ? bc : null}
-            aloneInStall={filled <= 1}
-            hasPaid={stall.paidAmount.trim() !== ''}
+            qtyHint={bc && bc.rowKey === r.key ? null : backCalcBlocker(stall, r.key)}
             onChange={onRowChange}
             onRemove={() => onRowRemove(r.key)}
             onPick={() => onPick(r.key)}
@@ -352,8 +351,7 @@ function ItemRow({
   errors,
   ingredient,
   backCalc = null,
-  aloneInStall = false,
-  hasPaid = false,
+  qtyHint = null,
   onChange,
   onRemove,
   onPick,
@@ -364,8 +362,8 @@ function ItemRow({
   errors: Errors;
   ingredient: Ingredient | undefined;
   backCalc?: BackCalc | null;
-  aloneInStall?: boolean;
-  hasPaid?: boolean;
+  /** 沒有回推時的說明（例如「這攤還有 1 項沒有金額…」） */
+  qtyHint?: string | null;
   onChange: (r: ItemFormRow) => void;
   onRemove: () => void;
   onPick: () => void;
@@ -498,14 +496,19 @@ function ItemRow({
 
       {backCalc && (
         <p className="mt-1.5 rounded-lg bg-leaf-soft px-2.5 py-1.5 text-xs text-leaf-dark" data-testid="back-calc">
-          ⚖️ 由實付回推：約 <b>{backCalc.quantity.toFixed(2)}</b> {unitLabel(row.unit)}（{formatMoney(backCalc.subtotal)} ÷ {formatNumber(Number(row.price))}）
+          ⚖️ 由實付回推：約 <b>{backCalc.quantity.toFixed(2)}</b> {unitLabel(row.unit)}
+          <span className="text-leaf-dark/80">
+            （
+            {backCalc.othersSum > 0
+              ? `實付 ${formatMoney(backCalc.subtotal + backCalc.othersSum)} − 其他 ${formatMoney(backCalc.othersSum)} ＝ ${formatMoney(backCalc.subtotal)}，`
+              : `${formatMoney(backCalc.subtotal)} `}
+            ÷ {formatNumber(Number(row.price))}）
+          </span>
         </p>
       )}
-      {qtyOptional && !backCalc && row.quantity.trim() === '' && row.price.trim() !== '' && !(aloneInStall && hasPaid) && (
+      {qtyOptional && !backCalc && qtyHint && (
         <p className="mt-1.5 text-[11px] text-muted" data-testid="qty-hint">
-          {aloneInStall
-            ? `填這攤的實付金額，就會自動回推${unitKind(row.unit) === 'count' ? '數量' : '重量'}`
-            : `沒填${unitKind(row.unit) === 'count' ? '數量' : '重量'}：這項金額列入未拆分`}
+          {qtyHint}
         </p>
       )}
       <UnitPriceHint row={row} source={source} />

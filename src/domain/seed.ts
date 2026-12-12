@@ -9,6 +9,7 @@ import type { CategoryId, ComparisonUnit, PackSize, PriceMode, PurchaseUnit } fr
  * 2. 菇類：以「包」購買，每包可填幾克；金針菇預設 1 包 ＝ 200 g。
  * 3. 菜市場肉類：以台斤購買，填「每台斤單價」，總額自動計算（perUnit）。
  *    v2：所有以台斤購買的食材（蔬菜、水果、海鮮、地瓜…）都預設「每台斤單價」。
+ *    v3：新增空心菜、水耕空心菜、茄子、紫地瓜。
  * 4. 好市多肉類：以公斤購買，填「每公斤單價」，例如 215 元/公斤 × 2 公斤 ＝ 430 元。
  *
  * 其他
@@ -18,7 +19,7 @@ import type { CategoryId, ComparisonUnit, PackSize, PriceMode, PurchaseUnit } fr
  *
  * 升級預設清單時調高 SEED_VERSION，只補上缺少的項目，不覆蓋使用者修改過的資料。
  */
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 3;
 
 export interface SeedIngredient {
   name: string;
@@ -36,6 +37,7 @@ const RAW: Record<CategoryId, Row[]> = {
   vegetable: [
     '高麗菜', '洋蔥', '青江菜', '菠菜', '花椰菜', '青花菜', '蔥', '櫛瓜', '紅蘿蔔', '白蘿蔔',
     '油菜', '奶油白菜', '蚵白菜', '大白菜', '小白菜', '地瓜葉', '小黃瓜', '茼蒿', '山茼蒿',
+    '空心菜', '水耕空心菜', '茄子', // v3 新增
   ].map((n): Row => [n, 'jin', 'perJin']),
   mushroom: [
     ['香菇', '包', 'per100g'],
@@ -59,6 +61,7 @@ const RAW: Record<CategoryId, Row[]> = {
   egg: [['雞蛋', '顆', 'per:顆']],
   staple: [
     ['地瓜', 'jin', 'perJin'],
+    ['紫地瓜', 'jin', 'perJin'], // v3 新增
     ['燕麥', '包', 'per100g'],
     ['馬鈴薯', 'jin', 'perJin'],
     ['十穀米', '包', 'perKg'],

@@ -152,28 +152,53 @@ export function isBlankStall(s: StallFormBlock): boolean {
   return s.name.trim() === '' && s.paidAmount.trim() === '' && s.items.every(isBlankRow);
 }
 
-/** 回推結果：重量＝實付 ÷ 單價 */
+/** 回推結果：重量＝（實付 − 其他已知金額）÷ 單價 */
 export interface BackCalc {
   rowKey: string;
   quantity: number;
+  /** 這一項的金額＝實付 − 其他已知金額 */
   subtotal: number;
+  /** 同攤其他項目的已知金額加總（只買一樣時為 0） */
+  othersSum: number;
 }
 
 /**
  * 由實付回推重量（使用者規則 2026-12-12）
- * 條件：攤位「只有一項」食材、該項填了單價（每台斤單價）、沒填數量，且攤位有實付金額。
- * 例：香蕉 27 元／台斤、實付 50 → 約 1.85 台斤。
- * 攤位有兩項以上時，實付可能包含其他沒填價格的東西（未拆分），不回推。
+ *
+ * 條件：攤位有實付金額，且「只剩一項沒有金額」，該項填了單價（每台斤單價）、沒填重量。
+ * 這一項的金額＝實付 − 其他項目的已知金額；重量＝這一項的金額 ÷ 單價。
+ * 例 1：香蕉 27 元／台斤、實付 50 → 約 1.85 台斤。
+ * 例 2：高麗菜 12 元／台斤（沒填重量）＋ 櫛瓜 3 條 10 元、實付 44 → 高麗菜 34 元、約 2.83 台斤。
+ * 不回推：攤位還有其他沒價格的項目（金額無法分辨，列入未拆分）、兩項以上都沒填重量、扣完沒有剩餘金額。
  */
 export function stallBackCalc(block: StallFormBlock): BackCalc | null {
   const rows = block.items.filter((r) => !isBlankRow(r));
-  if (rows.length !== 1) return null;
-  const row = rows[0]!;
+  const paid = parseMoney(block.paidAmount);
+  if (typeof paid !== 'number' || paid <= 0) return null;
+  const subs = rows.map(rowSubtotal);
+  const unknown = rows.filter((_, i) => subs[i] === null);
+  if (unknown.length !== 1) return null;
+  const row = unknown[0]!;
   if (row.priceMode !== 'perUnit' || parseDecimal(row.quantity) !== null) return null;
   const price = parseDecimal(row.price);
-  const paid = parseMoney(block.paidAmount);
-  if (typeof price !== 'number' || price <= 0 || typeof paid !== 'number' || paid <= 0) return null;
-  return { rowKey: row.key, quantity: paid / price, subtotal: paid };
+  if (typeof price !== 'number' || price <= 0) return null;
+  const othersSum = subs.reduce<number>((s, v) => s + (v ?? 0), 0);
+  const remainder = paid - othersSum;
+  if (remainder <= 0) return null;
+  return { rowKey: row.key, quantity: remainder / price, subtotal: remainder, othersSum };
+}
+
+/** 回推不成立時，給那一項的說明（畫面提示用） */
+export function backCalcBlocker(block: StallFormBlock, rowKey: string): string | null {
+  const rows = block.items.filter((r) => !isBlankRow(r));
+  const row = rows.find((r) => r.key === rowKey);
+  if (!row || row.priceMode !== 'perUnit' || parseDecimal(row.quantity) !== null) return null;
+  if (typeof parseDecimal(row.price) !== 'number') return null;
+  const what = unitKind(row.unit) === 'count' ? '數量' : '重量';
+  if (typeof parseMoney(block.paidAmount) !== 'number') return `填這攤的實付金額，就會自動回推${what}`;
+  const othersUnknown = rows.filter((r) => r.key !== rowKey && rowSubtotal(r) === null).length;
+  if (othersUnknown > 0) return `這攤還有 ${othersUnknown} 項沒有金額，無法回推${what}；這項金額列入未拆分`;
+  return `實付扣掉其他項目後沒有剩餘金額，無法回推${what}`;
 }
 
 export function stallFormTotals(block: StallFormBlock): StallTotals {

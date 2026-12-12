@@ -94,10 +94,10 @@ describe('listPurchaseBundles', () => {
 });
 
 describe('食材資料', () => {
-  it('第一次寫入 57 項預設食材；再次執行不重複寫入', async () => {
-    expect(await seedIngredients(d)).toBe(57);
+  it('第一次寫入 61 項預設食材；再次執行不重複寫入', async () => {
+    expect(await seedIngredients(d)).toBe(61);
     expect(await seedIngredients(d)).toBe(0);
-    expect(await d.ingredients.count()).toBe(57);
+    expect(await d.ingredients.count()).toBe(61);
   });
   it('搜尋：完全相同優先，再來開頭相同', async () => {
     await seedIngredients(d);

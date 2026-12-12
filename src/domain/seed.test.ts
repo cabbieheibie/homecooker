@@ -3,8 +3,8 @@ import { SEED_INGREDIENTS } from './seed';
 import { CATEGORIES } from './categories';
 
 describe('預設食材資料（已定案）', () => {
-  it('包含規格書 3.1 的全部 57 項', () => {
-    expect(SEED_INGREDIENTS).toHaveLength(57);
+  it('包含規格書 3.1 的 57 項＋使用者新增 4 項＝61 項', () => {
+    expect(SEED_INGREDIENTS).toHaveLength(61);
   });
   it('同分類內名稱不重複', () => {
     const keys = SEED_INGREDIENTS.map((s) => `${s.category}/${s.name}`);
@@ -38,7 +38,7 @@ describe('預設食材資料（已定案）', () => {
     expect(SEED_INGREDIENTS.find((s) => s.name === '鴻喜菇')?.defaultPackSize).toBeNull();
   });
   it('11 個分類', () => expect(CATEGORIES).toHaveLength(11));
-  it.each(['高麗菜', '山茼蒿', '雪白菇', '牛五花', '鱈魚', '無糖豆漿', '雞蛋', '十穀米', '椪柑', '綜合堅果', '黑胡椒'])(
+  it.each(['高麗菜', '山茼蒿', '雪白菇', '牛五花', '鱈魚', '無糖豆漿', '雞蛋', '十穀米', '椪柑', '綜合堅果', '黑胡椒', '空心菜', '水耕空心菜', '茄子', '紫地瓜'])(
     '包含 %s',
     (name) => expect(SEED_INGREDIENTS.some((s) => s.name === name)).toBe(true),
   );

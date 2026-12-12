@@ -106,6 +106,9 @@ export function IngredientPicker({ open, onPick, onClose }: IngredientPickerProp
           </>
         ) : (
           <>
+            <p className="mb-3 rounded-xl bg-leaf-soft px-3 py-2 text-xs text-leaf-dark" data-testid="picker-add-hint">
+              💡 找不到食材？直接在上方輸入名稱，就能新增並加入食材庫（下次直接選）
+            </p>
             {favorites.length > 0 && <ChipSection title="⭐ 常買" items={favorites} onPick={pick} />}
             {recent.length > 0 && <ChipSection title="🕘 最近購買" items={recent} onPick={pick} />}
             {CATEGORIES.map((c) => {
