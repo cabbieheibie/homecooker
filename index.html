@@ -12,9 +12,32 @@
     <link rel="icon" type="image/png" href="icons/favicon-32.png" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <title>家庭煮婦</title>
+    <script>
+      // 程式檔載入失敗（瀏覽器留著舊頁面、但舊程式已被新版取代）→ 自動用最新版重新載入一次
+      window.addEventListener(
+        'error',
+        function (e) {
+          var t = e.target;
+          if (!t || t.tagName !== 'SCRIPT' || !/\/assets\//.test(t.src || '')) return;
+          try {
+            if (sessionStorage.getItem('hc-reloaded')) return;
+            sessionStorage.setItem('hc-reloaded', '1');
+          } catch (_) {}
+          location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div style="padding: 48px 24px; text-align: center; font-family: -apple-system, 'PingFang TC', sans-serif; color: #8a7f6c">
+        <p style="font-size: 16px">家庭煮婦 載入中…</p>
+        <p style="font-size: 13px; margin-top: 16px; line-height: 1.7">
+          如果一直停在這個畫面：<br />電腦請按 ⌘ + Shift + R 強制重新整理；<br />iPhone 請把 App 從多工畫面滑掉後重新打開。
+        </p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
