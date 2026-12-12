@@ -10,6 +10,7 @@ import type { CategoryId, ComparisonUnit, PackSize, PriceMode, PurchaseUnit } fr
  * 3. 菜市場肉類：以台斤購買，填「每台斤單價」，總額自動計算（perUnit）。
  *    v2：所有以台斤購買的食材（蔬菜、水果、海鮮、地瓜…）都預設「每台斤單價」。
  *    v3：新增空心菜、水耕空心菜、茄子、紫地瓜。
+ *    v4：豆腐、豆漿是固定包裝，價格追蹤改成「元／盒」「元／瓶」，不需要填重量。
  * 4. 好市多肉類：以公斤購買，填「每公斤單價」，例如 215 元/公斤 × 2 公斤 ＝ 430 元。
  *
  * 其他
@@ -19,7 +20,7 @@ import type { CategoryId, ComparisonUnit, PackSize, PriceMode, PurchaseUnit } fr
  *
  * 升級預設清單時調高 SEED_VERSION，只補上缺少的項目，不覆蓋使用者修改過的資料。
  */
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
 
 export interface SeedIngredient {
   name: string;
@@ -54,9 +55,9 @@ const RAW: Record<CategoryId, Row[]> = {
     ['蝦仁', 'jin', 'perJin'],
   ],
   soy: [
-    ['板豆腐', '盒', 'per100g'],
-    ['嫩豆腐', '盒', 'per100g'],
-    ['無糖豆漿', '瓶', 'perL'],
+    ['板豆腐', '盒', 'per:盒'], // v4：固定包裝，只比每盒價格
+    ['嫩豆腐', '盒', 'per:盒'],
+    ['無糖豆漿', '瓶', 'per:瓶'],
   ],
   egg: [['雞蛋', '顆', 'per:顆']],
   staple: [

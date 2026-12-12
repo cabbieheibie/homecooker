@@ -32,6 +32,16 @@ export async function seedIngredients(database: HomeCookingDB = defaultDb): Prom
         }
       }
     }
+    // v3 → v4：豆腐、豆漿改以每盒／每瓶比較（只改沒動過的預設食材）
+    if (v !== undefined && v < 4) {
+      const fix: Record<string, string> = { 板豆腐: 'per:盒', 嫩豆腐: 'per:盒', 無糖豆漿: 'per:瓶' };
+      for (const i of existing) {
+        const to = fix[i.name];
+        if (to && i.isBuiltIn && i.createdAt === i.updatedAt && i.category === 'soy') {
+          await database.ingredients.update(i.id, { comparisonUnit: to as Ingredient['comparisonUnit'] });
+        }
+      }
+    }
     const have = new Set(existing.map((e) => `${e.category}/${e.name}`));
     const now = nowIso();
     const toAdd: Ingredient[] = SEED_INGREDIENTS.filter((s) => !have.has(`${s.category}/${s.name}`)).map((s) => ({

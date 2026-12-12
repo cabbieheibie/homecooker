@@ -116,6 +116,8 @@ export function PurchaseDetailPage() {
 /** 菜市場填「每台斤單價」的項目，單價就是自己填的，不重複顯示 */
 function showPriceHint(it: PurchaseItem, source: 'market' | 'costco') {
   if (source === 'market' && it.priceMode === 'perUnit' && unitKind(it.unit) !== 'count') return false;
+  // 「6 盒 × 23 元／盒」沒有規格時，單價就是自己填的，不重複顯示
+  if (it.priceMode === 'perUnit' && unitKind(it.unit) === 'count' && it.weightValue === null) return false;
   return priceSummary(computeItemPrices(it), source).length > 0;
 }
 

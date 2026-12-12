@@ -39,6 +39,7 @@ export function emptyRow(source: PurchaseSource, defaultWeightUnit: WeightUnit =
     weightFromDefault: false,
     priceMode: source === 'market' ? defaultMarketPriceMode(defaultWeightUnit) : 'perUnit',
     price: '',
+    total: '',
     note: '',
   };
 }
@@ -60,6 +61,7 @@ export function rowFromIngredient(ing: Ingredient, source: PurchaseSource, base?
     weightFromDefault: pack !== null,
     priceMode,
     price: base?.price ?? '',
+    total: base?.total ?? '',
     note: base?.note ?? '',
   };
 }
@@ -85,6 +87,7 @@ export function rowFromCustom(
     unit,
     priceMode,
     price: base?.price ?? '',
+    total: base?.total ?? '',
     note: base?.note ?? '',
   };
 }
@@ -137,10 +140,25 @@ export function rowSubtotal(row: ItemFormRow): number | null {
     const v = parseMoney(row.price);
     return typeof v === 'number' ? v : null;
   }
+  // 直接填了總價 → 以總價為準
+  const t = parseMoney(row.total ?? '');
+  if (typeof t === 'number') return t;
   const q = parseDecimal(row.quantity);
   const p = parseDecimal(row.price);
   if (typeof q !== 'number' || typeof p !== 'number') return null;
   return computeLineSubtotal(q, p);
+}
+
+/**
+ * 由總價回推數量：填了單價與總價、沒填數量 → 數量＝總價 ÷ 單價。
+ * 例：好市多雞腿 215 元／公斤、總價 430 → 2 公斤。
+ */
+export function rowDerivedQuantity(row: ItemFormRow): number | null {
+  if (row.priceMode !== 'perUnit' || parseDecimal(row.quantity) !== null) return null;
+  const t = parseMoney(row.total ?? '');
+  const p = parseDecimal(row.price);
+  if (typeof t !== 'number' || t <= 0 || typeof p !== 'number' || p <= 0) return null;
+  return t / p;
 }
 
 /** 完全空白、可忽略的列（按了「新增」但沒填） */
@@ -228,8 +246,10 @@ export function rowToItem(
   sortOrder: number,
   backCalc?: BackCalc | null,
 ): PurchaseItem {
-  const estimated = !!backCalc && backCalc.rowKey === row.key;
-  const quantity = estimated ? backCalc!.quantity : parseDecimal(row.quantity);
+  const fromStall = !!backCalc && backCalc.rowKey === row.key;
+  const fromTotal = fromStall ? null : rowDerivedQuantity(row);
+  const estimated = fromStall || fromTotal !== null;
+  const quantity = fromStall ? backCalc!.quantity : (fromTotal ?? parseDecimal(row.quantity));
   const pack = parseDecimal(row.weightValue);
   const hasPack = unitKind(row.unit) === 'count' && typeof pack === 'number' && pack > 0;
   const unitPrice = row.priceMode === 'perUnit' ? parseDecimal(row.price) : null;
@@ -246,7 +266,7 @@ export function rowToItem(
     weightUnit: hasPack ? row.weightUnit : null,
     priceMode: row.priceMode,
     unitPrice: typeof unitPrice === 'number' ? unitPrice : null,
-    subtotal: estimated ? backCalc!.subtotal : rowSubtotal(row),
+    subtotal: fromStall ? backCalc!.subtotal : rowSubtotal(row),
     ...(estimated ? { quantityEstimated: true } : {}),
     note: row.note.trim(),
     sortOrder,
@@ -321,8 +341,19 @@ function itemToRow(it: PurchaseItem): ItemFormRow {
     weightFromDefault: false,
     priceMode: it.priceMode,
     price: it.priceMode === 'perUnit' ? numStr(it.unitPrice) : numStr(it.subtotal),
+    total: totalForRow(it),
     note: it.note,
   };
+}
+
+/** 編輯時還原「總價」欄：由總價回推的，或總價和單價 × 數量對不上（使用者兩個都填）時 */
+function totalForRow(it: PurchaseItem): string {
+  if (it.priceMode !== 'perUnit' || it.subtotal === null) return '';
+  if (it.stallId === null && it.quantityEstimated) return String(it.subtotal);
+  if (!it.quantityEstimated && it.unitPrice !== null && it.quantity > 0 && computeLineSubtotal(it.quantity, it.unitPrice) !== it.subtotal) {
+    return String(it.subtotal);
+  }
+  return '';
 }
 
 /** 資料庫資料 → 表單（編輯既有紀錄） */

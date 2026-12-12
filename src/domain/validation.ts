@@ -12,7 +12,7 @@ import type { Ingredient, ItemFormRow, PurchaseFormState } from './types';
  * - 完全空白的攤位、食材列自動忽略（不算錯）。
  * - 菜市場：至少 1 個攤位；每個攤位至少要有「實付金額」或「1 項有價格的食材」。
  *   食材名稱必填；數量 > 0；價格為 0 以上整數（空白＝未知）；單價可有小數。
- * - 好市多：至少 1 項商品；名稱、數量、單價必填；單位是包／盒／瓶等時包裝規格必填。
+ * - 好市多：至少 1 項商品；名稱、單價必填；數量與總價至少填一個（重量＝總價 ÷ 單價）。包裝規格一律選填。
  *
  * 食材表單規則
  * - 名稱必填、同分類中不可重複（停用的也算）。
@@ -45,10 +45,14 @@ function checkRow(row: ItemFormRow, path: string, source: PurchaseFormState['sou
   if (row.name.trim() === '') errors.push({ path: `${path}.name`, message: '請輸入食材名稱' });
 
   const q = parseDecimal(row.quantity);
+  const total = parseMoney(row.total ?? '');
+  if (total === 'invalid') errors.push({ path: `${path}.total`, message: MSG.money });
   // 菜市場「每台斤單價」可以不填重量（攤位只買一樣時由實付回推；否則列入未拆分）
-  const qtyOptional = source === 'market' && row.priceMode === 'perUnit';
+  // 好市多填了總價也可以不填重量（重量＝總價 ÷ 單價）
+  const qtyOptional = row.priceMode === 'perUnit' && (source === 'market' || typeof total === 'number');
   if (q === 'invalid' || (q !== null && q <= 0) || (q === null && !qtyOptional)) {
-    errors.push({ path: `${path}.quantity`, message: q === 'invalid' ? MSG.number : '請輸入數量' });
+    const msg = q === 'invalid' ? MSG.number : source === 'costco' && row.priceMode === 'perUnit' && unitKind(row.unit) !== 'count' ? '請輸入重量或總價' : '請輸入數量';
+    errors.push({ path: `${path}.quantity`, message: msg });
   }
 
   if (row.priceMode === 'lineTotal') {
@@ -61,9 +65,6 @@ function checkRow(row: ItemFormRow, path: string, source: PurchaseFormState['sou
 
   const w = parseDecimal(row.weightValue);
   if (w === 'invalid') errors.push({ path: `${path}.weightValue`, message: MSG.number });
-  if (source === 'costco' && unitKind(row.unit) === 'count' && (w === null || w === 'invalid' || w <= 0)) {
-    errors.push({ path: `${path}.weightValue`, message: '請輸入包裝規格' });
-  }
 }
 
 export function validatePurchaseForm(form: PurchaseFormState): ValidationResult {

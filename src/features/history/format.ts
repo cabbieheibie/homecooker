@@ -15,7 +15,7 @@ export function formatDateShort(date: string): string {
 export function describeQuantity(it: PurchaseItem): string {
   const missing = unitKind(it.unit) === 'count' ? '數量未填' : '重量未填';
   let s = it.quantityEstimated
-    ? `約 ${it.quantity.toFixed(2)} ${unitLabel(it.unit)}（由實付回推）`
+    ? `約 ${it.quantity.toFixed(2)} ${unitLabel(it.unit)}（由${it.stallId === null ? '總價' : '實付'}回推）`
     : it.quantity > 0
       ? formatQuantity(it.quantity, it.unit)
       : missing;

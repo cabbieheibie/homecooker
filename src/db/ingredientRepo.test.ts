@@ -80,3 +80,23 @@ describe('預設食材升級 v1 → v2', () => {
     await x.delete();
   });
 });
+
+describe('預設食材升級 → v4', () => {
+  it('豆腐、豆漿改成每盒／每瓶比較；使用者改過的不動', async () => {
+    const x = new HomeCookingDB(`t-mig4-${n++}`);
+    const t = '2026-12-01T00:00:00.000Z';
+    const base = { isActive: true, isFavorite: false, isBuiltIn: true, note: '', sortOrder: 0, costcoDefaultUnit: '盒', defaultPackSize: null, defaultPriceMode: 'lineTotal' as const, category: 'soy' as const };
+    await x.ingredients.bulkAdd([
+      { ...base, id: 'a', name: '板豆腐', defaultUnit: '盒', comparisonUnit: 'per100g', createdAt: t, updatedAt: t },
+      { ...base, id: 'b', name: '嫩豆腐', defaultUnit: '盒', comparisonUnit: 'per100g', createdAt: t, updatedAt: '2026-12-05T00:00:00.000Z' },
+      { ...base, id: 'c', name: '無糖豆漿', defaultUnit: '瓶', comparisonUnit: 'perL', createdAt: t, updatedAt: t },
+    ]);
+    await x.settings.put({ key: 'seedVersion', value: 3 });
+    await seedIngredients(x);
+    expect((await x.ingredients.get('a'))?.comparisonUnit).toBe('per:盒');
+    expect((await x.ingredients.get('b'))?.comparisonUnit).toBe('per100g');
+    expect((await x.ingredients.get('c'))?.comparisonUnit).toBe('per:瓶');
+    x.close();
+    await x.delete();
+  });
+});

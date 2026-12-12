@@ -12,6 +12,7 @@ import { addIngredientQuick } from '../../db/ingredientRepo';
 import {
   changeRowUnit,
   rowToItem,
+  rowDerivedQuantity,
   stallBackCalc,
   backCalcBlocker,
   defaultQuantity,
@@ -369,6 +370,12 @@ function ItemRow({
   onPick: () => void;
 }) {
   const [showNote, setShowNote] = useState(row.note !== '');
+  const [showPackManual, setShowPack] = useState(false);
+  // 有填過規格、或食材有預設規格（金針菇 200 g）時直接顯示
+  const showPack = showPackManual || row.weightValue !== '';
+  // 好市多以重量／容量計價：單價＋總價（肉品標籤只看得到每公斤價格和總價）
+  const withTotal = source === 'costco' && row.priceMode === 'perUnit' && unitKind(row.unit) !== 'count';
+  const derivedQty = rowDerivedQuantity(row);
   const isCount = unitKind(row.unit) === 'count';
   const sub = rowSubtotal(row);
   const perUnit = row.priceMode === 'perUnit';
@@ -403,7 +410,7 @@ function ItemRow({
       <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
         <NumberInput
           aria-label="數量"
-          placeholder={qtyOptional ? (unitKind(row.unit) === 'count' ? '數量（可空白）' : '重量（可空白）') : '數量'}
+          placeholder={qtyOptional ? (unitKind(row.unit) === 'count' ? '數量（可空白）' : '重量（可空白）') : withTotal ? '重量（有總價可空白）' : '數量'}
           value={row.quantity}
           error={err('quantity')}
           onChange={(v) => onChange({ ...row, quantity: v })}
@@ -415,16 +422,18 @@ function ItemRow({
         />
       </div>
 
-      {/* 包裝規格（購買單位是包、把、顆…時） */}
-      {isCount && (
+      {/* 包裝規格（購買單位是包、盒、把…時；選填，預設收起來） */}
+      {isCount && !showPack && (
+        <button type="button" className="mt-1.5 text-xs text-muted" onClick={() => setShowPack(true)} data-testid="show-pack">
+          ＋ 填每{unitLabel(row.unit)}重量（選填，用來比較每 100g 價格）
+        </button>
+      )}
+      {isCount && showPack && (
         <div className="mt-2 grid grid-cols-[auto_1fr_auto] items-center gap-2">
-          <span className="text-xs whitespace-nowrap text-muted">
-            每{unitLabel(row.unit)}
-            {source === 'market' && '（選填）'}
-          </span>
+          <span className="text-xs whitespace-nowrap text-muted">每{unitLabel(row.unit)}（選填）</span>
           <NumberInput
             aria-label="包裝規格"
-            placeholder={source === 'market' ? '重量' : '必填'}
+            placeholder="重量"
             value={row.weightValue}
             error={err('weightValue')}
             onChange={(v) => onChange({ ...row, weightValue: v, weightFromDefault: false })}
@@ -447,7 +456,7 @@ function ItemRow({
             ariaLabel="價格填法"
             value={row.priceMode}
             onChange={(m) =>
-              onChange({ ...row, priceMode: m, price: '', quantity: row.quantity === '' || row.quantity === '1' ? defaultQuantity(source, m) : row.quantity })
+              onChange({ ...row, priceMode: m, price: '', total: '', quantity: row.quantity === '' || row.quantity === '1' ? defaultQuantity(source, m) : row.quantity })
             }
             options={[
               { value: 'lineTotal', label: '這項金額' },
@@ -455,6 +464,19 @@ function ItemRow({
             ]}
           />
         )}
+        {withTotal ? (
+          <div className="grid grid-cols-2 items-start gap-2">
+            <NumberInput
+              aria-label="單價"
+              placeholder="單價"
+              suffix={`元／${unitLabel(row.unit)}`}
+              value={row.price}
+              error={err('price')}
+              onChange={(v) => onChange({ ...row, price: v })}
+            />
+            <MoneyInput aria-label="總價" placeholder="總價" value={row.total ?? ''} error={err('total')} onChange={(v) => onChange({ ...row, total: v })} />
+          </div>
+        ) : (
         <div className="grid grid-cols-[1fr_auto] items-start gap-2">
           {perUnit ? (
             <NumberInput
@@ -492,7 +514,23 @@ function ItemRow({
             ) : null}
           </div>
         </div>
+        )}
       </div>
+
+      {withTotal && derivedQty !== null && (
+        <p className="mt-1.5 rounded-lg bg-leaf-soft px-2.5 py-1.5 text-xs text-leaf-dark" data-testid="total-calc">
+          ⚖️ 約 <b>{derivedQty.toFixed(2)}</b> {unitLabel(row.unit)}
+          <span className="text-leaf-dark/80">
+            （總價 {formatMoney(Number(row.total))} ÷ {formatNumber(Number(row.price))}）
+          </span>
+        </p>
+      )}
+      {withTotal && derivedQty === null && sub !== null && (
+        <p className="mt-1.5 text-right text-xs" data-testid="row-subtotal">
+          <span className="text-muted">小計 </span>
+          <span className="tabular font-semibold">{formatMoney(sub)}</span>
+        </p>
+      )}
 
       {backCalc && (
         <p className="mt-1.5 rounded-lg bg-leaf-soft px-2.5 py-1.5 text-xs text-leaf-dark" data-testid="back-calc">

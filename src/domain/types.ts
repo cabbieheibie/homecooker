@@ -202,6 +202,11 @@ export interface ItemFormRow {
   priceMode: PriceMode;
   /** lineTotal：這一項金額；perUnit：每單位單價 */
   price: string;
+  /**
+   * 「單價 × 數量」的列可另外直接填總價（好市多肉品標籤：每公斤 215 元、總價 430 元）。
+   * 有總價、沒填數量 → 數量＝總價 ÷ 單價（回推）。舊草稿沒有此欄位。
+   */
+  total?: string;
   note: string;
 }
 

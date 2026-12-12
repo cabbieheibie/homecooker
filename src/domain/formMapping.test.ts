@@ -256,14 +256,44 @@ describe('validatePurchaseForm', () => {
     f.items = [row({ name: '雞腿', unit: 'kg', priceMode: 'perUnit', price: '' })];
     expect(validatePurchaseForm(f).errors).toContainEqual({ path: 'items.0.price', message: '請輸入價格' });
   });
-  it('好市多單位是包／盒／瓶而缺包裝規格 → 要求規格；單位是公斤則不需要', () => {
+  it('好市多包裝規格一律選填：豆腐 6 盒 × 23 不用填每盒幾克', () => {
     const f = emptyForm('costco', '2026-12-12');
-    f.items = [
-      row({ name: '豆漿', unit: '瓶', priceMode: 'perUnit', price: '129' }),
-      row({ name: '雞腿', unit: 'kg', priceMode: 'perUnit', price: '215' }),
-    ];
-    const paths = validatePurchaseForm(f).errors.map((e) => e.path);
-    expect(paths).toEqual(['items.0.weightValue']);
+    f.items = [row({ name: '板豆腐', unit: '盒', quantity: '6', priceMode: 'perUnit', price: '23' })];
+    expect(validatePurchaseForm(f).ok).toBe(true);
+    const b = formToBundle(f, null, NOW);
+    expect(b.items[0]).toMatchObject({ subtotal: 138, weightValue: null });
+  });
+  it('好市多肉品：每公斤 215＋總價 430、沒填重量 → 約 2 公斤，小計 430', () => {
+    const f = emptyForm('costco', '2026-12-12');
+    f.items = [row({ key: 'leg', name: '雞腿肉', category: 'meat', unit: 'kg', quantity: '', priceMode: 'perUnit', price: '215', total: '430' })];
+    expect(validatePurchaseForm(f).ok).toBe(true);
+    const it = formToBundle(f, null, NOW).items[0]!;
+    expect(it).toMatchObject({ subtotal: 430, unitPrice: 215, quantity: 2, quantityEstimated: true });
+  });
+  it('好市多肉品：每公斤 239＋總價 517 → 約 2.16 公斤，價格追蹤＝239 元／公斤', () => {
+    const f = emptyForm('costco', '2026-12-12');
+    f.items = [row({ name: '雞腿肉', unit: 'kg', quantity: '', priceMode: 'perUnit', price: '239', total: '517' })];
+    const it = formToBundle(f, null, NOW).items[0]!;
+    expect(it.quantity).toBeCloseTo(2.163, 3);
+    expect(it.subtotal! / it.quantity).toBeCloseTo(239);
+  });
+  it('好市多肉品：重量和總價都沒填 → 「請輸入重量或總價」', () => {
+    const f = emptyForm('costco', '2026-12-12');
+    f.items = [row({ name: '雞腿肉', unit: 'kg', quantity: '', priceMode: 'perUnit', price: '215' })];
+    expect(validatePurchaseForm(f).errors).toContainEqual({ path: 'items.0.quantity', message: '請輸入重量或總價' });
+  });
+  it('好市多肉品：有填重量沒填總價 → 照舊用重量 × 單價', () => {
+    const f = emptyForm('costco', '2026-12-12');
+    f.items = [row({ name: '雞腿肉', unit: 'kg', quantity: '2', priceMode: 'perUnit', price: '215' })];
+    expect(formToBundle(f, null, NOW).items[0]).toMatchObject({ subtotal: 430, quantity: 2 });
+  });
+  it('好市多肉品：編輯時總價保留、重量保持空白，再存一次結果相同', () => {
+    const f = emptyForm('costco', '2026-12-12');
+    f.items = [row({ key: 'leg', name: '雞腿肉', unit: 'kg', quantity: '', priceMode: 'perUnit', price: '215', total: '430' })];
+    const b1 = formToBundle(f, { purchaseId: 'p', createdAt: NOW }, NOW);
+    const form = bundleToForm(b1);
+    expect(form.items[0]).toMatchObject({ quantity: '', price: '215', total: '430' });
+    expect(formToBundle(form, { purchaseId: 'p', createdAt: NOW }, NOW)).toEqual(b1);
   });
   it('負數、非數字 → 錯誤', () => {
     const f = marketForm();
